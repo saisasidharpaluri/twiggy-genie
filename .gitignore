@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js build outputs
+.next/
+out/
+build/
+dist/
+
+# Environment variables & secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Testing & coverage
+coverage/
+
+# Eval run outputs (keep folder via .gitkeep)
+evals/results/*.json
+evals/results/*.md
+!evals/results/.gitkeep
+
+# Drizzle generated artifacts if local-only
+# (keep /drizzle if you want committed migrations)
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Vercel & IDE
+.vercel/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.tsbuildinfo
+next-env.d.ts
