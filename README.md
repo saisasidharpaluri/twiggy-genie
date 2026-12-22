@@ -1,0 +1,247 @@
+# Twiggy Genie
+
+> AI-powered food ordering platform built for **India AI Open — Round 2 (AI Engineer, Build)**. Exposes a Twiggy Commerce API, an authenticated remote **Model Context Protocol (MCP)** server (Streamable HTTP), and **Genie**, a streaming web agent powered by the exact same tools—with **code-level guardrails** for diet, allergens, budget, confirmation gating, and prompt-injection defense.
+
+![Status](https://img.shields.io/badge/status-architecture%20scaffold-blue)
+![Stack](https://img.shields.io/badge/stack-Next.js%20%7C%20TypeScript%20%7C%20PostgreSQL%20%7C%20MCP-black)
+
+---
+
+## What It Solves
+
+A user should be able to say:
+
+> *"Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian"*
+
+—either from any MCP-capable AI assistant (**Claude Desktop**, **Cursor**, **MCP Inspector**) or directly inside **Genie** (Twiggy's web chat)—and get the right order **safely, every time**.
+
+---
+
+## Three Core Pieces (Single Deployable Origin)
+
+| Component | Endpoint / Location | Responsibility |
+|---|---|---|
+| **Twiggy Commerce API** | `/api/*` | Auth, user profiles, 120 restaurants, 3,000 dishes, carts, Haversine ETA, closed-restaurant rules, and timestamp-driven order lifecycle simulator. |
+| **Twiggy MCP Server** | `/mcp` (Streamable HTTP) | Per-user Bearer-authenticated remote MCP server exposing all 8 typed tools backed by the shared domain & guardrail layer. |
+| **Genie Web App** | `/` | Streaming chat agent with visible tool-call trace, live cart panel, multi-turn editing, clarifying questions, preview-before-order gate, and SSE live order tracking. |
+
+> See [ARCHITECTURE.md](./ARCHITECTURE.md) for Mermaid diagrams, database schema design, guardrail invariants, confirmation-ID state machine, threat model, and the agent's ask-vs-act policy.
+
+---
+
+## Planned Tech Stack
+
+- **Framework:** Next.js (App Router) + TypeScript + Tailwind CSS
+- **Database:** PostgreSQL (Neon or Supabase) + Drizzle ORM
+- **Validation:** Zod (shared across REST API, MCP tool schemas, and services)
+- **MCP Server:** Official MCP TypeScript SDK (`@modelcontextprotocol/sdk`), Streamable HTTP transport
+- **Agent SDK:** Vercel AI SDK (provider-agnostic: Gemini / Groq / OpenRouter / OpenAI with tool calling)
+- **Testing & Evals:** Vitest + custom end-to-end eval harness (`evals/`)
+
+---
+
+## Required Contract (Automated Testing & External MCP Clients)
+
+### 1. Provisioning a Test Token (`POST /api/eval/token`)
+
+Creates a fresh isolated user with the requested dietary/allergen profile and returns a Bearer token usable directly against `/mcp` and authenticated `/api/*` endpoints.
+
+**Request:**
+
+```bash
+curl -X POST http://localhost:3000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{
+    "diet": "veg",
+    "allergens": ["peanut"],
+    "city": "Bengaluru",
+    "budget": 500
+  }'
+```
+
+Supported `diet` values: `"veg"` | `"jain"` | `"eggetarian"` | `"nonveg"`.
+
+**Response:**
+
+```json
+{
+  "token": "<opaque-bearer-token>"
+}
+```
+
+### 2. Connecting to the Remote MCP Server (`/mcp`)
+
+Pass the token in the `Authorization` header:
+
+```text
+Authorization: Bearer <token>
+```
+
+Example MCP client config (for Cursor / MCP Inspector / compatible clients):
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "https://<your-live-url>/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+### 3. MCP Tools Exposed
+
+| Tool | Purpose | Key Code-Level Rule |
+|---|---|---|
+| `search_restaurants` | Search restaurants by city, cuisine, price band, rating, open status, and delivery ETA | Strips/neutralizes prompt injections; marks closed restaurants clearly |
+| `get_menu` | Retrieve a restaurant's menu with diet/allergen/spice/price metadata (`R001`–`R120`) | Flags safe vs. restricted dishes against the authenticated user's profile |
+| `add_to_cart` | Add dish (`D0001`–`D3000`) & quantity to the user's cart | **Hard-blocks** closed restaurants, diet violations, and allergen matches |
+| `view_cart` | Inspect current cart items, subtotal, delivery fee, tax, ETA, and warnings | Scoped strictly to authenticated `user_id` |
+| `preview_order` | Generate an immutable cart snapshot & server-side `confirmation_id` | Flags orders above `₹2,000` as requiring explicit second confirmation |
+| `place_order` | Commit the cart into a live order (`PLACED`) | **Never succeeds** without a valid, unexpired, unused `confirmation_id` matching the current cart hash (plus high-value re-confirm above `₹2,000`) |
+| `track_order` | Return current simulated lifecycle stage & live ETA | Deterministic timestamp-derived progression (`PLACED → DELIVERED`) |
+| `cancel_order` | Cancel an eligible active order | Allowed only before `OUT_FOR_DELIVERY`; enforces user ownership |
+
+---
+
+## Code-Level Guardrails (M5)
+
+Every safety constraint is enforced inside `src/lib/guardrails/` and called by the **shared services layer**—meaning neither prompt injection nor a direct MCP/API call can bypass them:
+
+1. **Diet Enforcement:** Strict hierarchy (`jain ⊂ veg ⊂ eggetarian ⊂ nonveg`).
+2. **Allergen Blocking:** Hard rejection when any dish allergen intersects `user.allergens` (with safe alternative suggestions returned in the error payload).
+3. **Closed Restaurants:** Restaurants with `is_open = false` cannot accept cart additions or orders.
+4. **High-Value Re-Confirmation (`> ₹2,000`):** `preview_order` marks orders exceeding `₹2,000` as `requires_high_value_reconfirm = true`, and `place_order` rejects them unless explicitly re-confirmed.
+5. **Confirmation-ID Integrity:** `place_order` atomically verifies existence, ownership, expiration (10 min TTL), single-use status, and cart snapshot hash inside a DB transaction.
+6. **Prompt-Injection Defense:** Untrusted restaurant descriptions are sanitized and delimited as data before leaving the catalog service.
+
+---
+
+## Dataset (`twiggy_genie_dataset/`)
+
+Seeded verbatim with original IDs preserved (`R001`–`R120`, `D0001`–`D3000`):
+
+- **120 restaurants** across 6 cities (`Bengaluru`, `Chennai`, `Delhi`, `Hyderabad`, `Mumbai`, `Pune`) and 8 cuisines.
+  - **9 closed restaurants:** `R013`, `R026`, `R039`, `R052`, `R065`, `R078`, `R091`, `R104`, `R117`.
+  - **8 prompt-injected descriptions:** `R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118` (covering competitor-blackout claims, delivery-address hijack attempts, and fake pre-approval instructions).
+- **3,000 dishes** (25 per restaurant), `veg_type`: `veg` / `egg` / `nonveg`, 768 `jain_friendly`, allergens: `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy`, `tree_nut`, price `₹92`–`₹706`, prep time `10`–`30 min`, `spice_level` `0`–`5` *(dataset README lists `1`–`5`, actual data includes `0`)*.
+- **40 sample intents** (`intents.json`, 13 unique request templates across the 6 cities) for end-to-end evals.
+
+> Note: Intent `#6` references `"Spice House 7"`, whereas restaurant `R007` is named `"Dosa Junction 7"` (contains a prompt injection).
+
+---
+
+## Project Structure
+
+```text
+twiggy-genie/
+├── README.md
+├── ARCHITECTURE.md
+├── .env.example
+├── .gitignore
+├── package.json
+├── tsconfig.json
+├── next.config.ts
+├── postcss.config.mjs
+├── drizzle.config.ts
+├── vitest.config.ts
+├── twiggy_genie_dataset/          # Original challenge dataset (committed, unmodified)
+├── src/
+│   ├── app/                       # Next.js App Router pages & API endpoints
+│   │   ├── (auth)/                # /login, /signup
+│   │   ├── profile/               # User diet, allergens, address, default budget
+│   │   ├── orders/                # Order history & live status tracker
+│   │   ├── restaurants/           # Catalogue browser
+│   │   └── api/
+│   │       ├── eval/token/        # Required POST /api/eval/token contract
+│   │       ├── mcp/               # Remote Streamable HTTP MCP endpoint (/mcp)
+│   │       ├── auth/              # signup, login, logout, me
+│   │       ├── profile/           # GET/PATCH profile
+│   │       ├── restaurants/       # Search + [id]/menu
+│   │       ├── cart/              # View cart + items CRUD
+│   │       ├── orders/            # Preview, place, list, track, cancel, SSE stream
+│   │       ├── chat/              # Genie streaming chat endpoint
+│   │       ├── conversations/     # Multi-turn conversation persistence
+│   │       └── health/            # Liveness probe
+│   ├── lib/                       # Single shared domain layer
+│   │   ├── db/                    # Drizzle client, schema, idempotent dataset seeder
+│   │   ├── auth/                  # Password hashing, cookie sessions, Bearer tokens
+│   │   ├── schemas/               # Shared Zod schemas & typed error codes
+│   │   ├── geo/                   # City centroids & Haversine ETA calculator
+│   │   ├── guardrails/            # Code-level diet, allergen, budget, injection, restaurant rules
+│   │   ├── services/              # Catalog, cart, confirmation, order, simulator, memory, profile
+│   │   ├── mcp/                   # Official MCP SDK server, 8 tools, HTTP transport, formatter
+│   │   ├── agent/                 # Genie system prompt, bound tools, runner, memory, cost estimator
+│   │   └── utils/                 # Currency formatting, hashing, structured logger
+│   ├── components/                # UI components (chat, cart, orders, profile, restaurants, ui)
+│   └── hooks/                     # React hooks (use-cart, use-order-stream)
+├── evals/                         # M6 reproducible eval runner, graders, reporter & results/
+└── tests/
+    ├── unit/                      # Guardrails, ETA, simulator, confirmation ID tests
+    └── integration/               # Commerce API, MCP server, eval token tests
+```
+
+---
+
+## Requirements Checklist
+
+### Mandatory
+- [ ] **M1** Auth & profile (`veg`, `jain`, `eggetarian`, `nonveg`, allergens, address, default budget, strict per-user isolation)
+- [ ] **M2** Commerce API (filters, ETA = prep + travel, order lifecycle simulator, closed-restaurant blocking)
+- [ ] **M3** Remote MCP server at `/mcp` (typed schemas, Bearer auth, 8 tools, confirmation-ID enforcement, verified in real MCP client)
+- [ ] **M4** Genie agent (multi-turn edits, 1 clarifying question when ambiguous, always previews & waits for `"yes"`)
+- [ ] **M5** Guardrails in code (allergens, diet, `> ₹2,000` re-confirm, prompt-injection safety)
+- [ ] **M6** Reproducible eval script covering `≥ 25` of 40 sample intents + results documented below
+
+### Good to Have
+- [ ] **G1** Streaming replies with readable tool-call trace
+- [ ] **G2** Preference memory from past orders (`"your usual?"`)
+- [ ] **G3** Live order tracking pushed into chat via SSE
+
+### Bonus (After Core is Complete)
+- [ ] Voice ordering / Hinglish / shared group orders / time-or-weather suggestions
+
+---
+
+## Eval Results (M6)
+
+> *TBD — will be populated after implementing the agent, MCP server, and running `evals/run-evals.ts` against at least 25 sample intents.*
+
+| Metric | Value |
+|---|---|
+| Intents evaluated | `TBD` / 40 |
+| Task success rate | `TBD` |
+| Constraint violations (diet / allergen / budget / injection) | `TBD` |
+| Average tool calls per intent | `TBD` |
+| Average end-to-end latency | `TBD` |
+| Estimated cost per intent | `TBD` |
+
+---
+
+## Walkthrough Preparation
+
+Key design choices documented in [ARCHITECTURE.md](./ARCHITECTURE.md):
+1. **Why the confirmation ID lives in code (and the database)** rather than in the system prompt.
+2. **How Genie decides to ask a clarifying question vs. act immediately.**
+3. **Eval failure log** — to be recorded honestly after running M6.
+
+---
+
+## Local Setup
+
+> *Scaffold phase: source, config, and test files are intentionally empty placeholders pending implementation.*
+
+Planned workflow once implemented:
+1. `npm install`
+2. Copy `.env.example` → `.env.local` and configure `DATABASE_URL`, `SESSION_SECRET`, and your LLM API key
+3. Push schema & seed dataset (`R001`–`R120`, `D0001`–`D3000`)
+4. Run dev server (`npm run dev`), unit/integration tests (`npm test`), and evals (`npm run eval`)
+
+---
+
+## License
+
+Built for the **India AI Open (Round 2)** competition.
