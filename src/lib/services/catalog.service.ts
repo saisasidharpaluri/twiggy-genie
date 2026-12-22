@@ -1,0 +1,312 @@
+import { and, asc, desc, eq, gte, ilike, lte, or } from "drizzle-orm";
+import type { AuthenticatedUser } from "@/lib/auth/middleware";
+import { db } from "@/lib/db";
+import { dishes, restaurants, type Dish, type Restaurant } from "@/lib/db/schema";
+import { estimateDeliveryEtaMinutes } from "@/lib/geo/eta";
+import {
+  findAllergenConflicts,
+  getDietViolationReason,
+  sanitizeUntrustedText,
+} from "@/lib/guardrails";
+import type {
+  DishDto,
+  RestaurantDto,
+  RestaurantSearchInput,
+} from "@/lib/schemas/commerce";
+import { AppError } from "@/lib/schemas/errors";
+import { logger } from "@/lib/utils/logger";
+
+export interface SafeAlternative {
+  id: string;
+  name: string;
+  price: number;
+}
+
+export function evaluateDishSafety(
+  user: Pick<AuthenticatedUser, "diet" | "allergens">,
+  dish: Pick<Dish, "name" | "vegType" | "jainFriendly" | "allergens">
+): { isSafeForUser: boolean; blockedReasons: string[] } {
+  const blockedReasons: string[] = [];
+
+  const dietReason = getDietViolationReason(user.diet, {
+    name: dish.name,
+    vegType: dish.vegType,
+    jainFriendly: dish.jainFriendly,
+  });
+  if (dietReason) {
+    blockedReasons.push(dietReason);
+  }
+
+  const allergenConflicts = findAllergenConflicts(user.allergens, {
+    name: dish.name,
+    allergens: dish.allergens,
+  });
+  if (allergenConflicts.length > 0) {
+    blockedReasons.push(
+      `Contains restricted allergen(s): ${allergenConflicts.join(", ")}.`
+    );
+  }
+
+  return {
+    isSafeForUser: blockedReasons.length === 0,
+    blockedReasons,
+  };
+}
+
+export function toRestaurantDto(
+  restaurant: Restaurant,
+  user: Pick<AuthenticatedUser, "lat" | "lng">,
+  avgOrMinPrepMinutes = 15,
+  matchingDishCount?: number
+): RestaurantDto {
+  const sanitized = sanitizeUntrustedText(restaurant.description);
+  if (sanitized.wasSanitized) {
+    logger.warn("prompt_injection_sanitized", {
+      restaurantId: restaurant.id,
+      matchedPatterns: sanitized.matchedPatterns,
+    });
+  }
+
+  const eta = estimateDeliveryEtaMinutes(
+    { lat: restaurant.lat, lng: restaurant.lng },
+    { lat: user.lat, lng: user.lng },
+    avgOrMinPrepMinutes
+  );
+
+  return {
+    id: restaurant.id,
+    name: restaurant.name,
+    city: restaurant.city,
+    cuisine: restaurant.cuisine,
+    description: sanitized.text,
+    lat: restaurant.lat,
+    lng: restaurant.lng,
+    rating: Number(restaurant.rating.toFixed(1)),
+    openHours: restaurant.openHours,
+    isOpen: restaurant.isOpen,
+    priceBand: restaurant.priceBand,
+    distanceKm: eta.distanceKm,
+    estimatedEtaMinutes: eta.etaMinutes,
+    ...(matchingDishCount !== undefined ? { matchingDishCount } : {}),
+    ...(sanitized.wasSanitized ? { untrustedContentSanitized: true } : {}),
+  };
+}
+
+export async function searchRestaurants(
+  user: AuthenticatedUser,
+  input: RestaurantSearchInput
+): Promise<RestaurantDto[]> {
+  const conditions = [];
+  const cityFilter = input.city ?? user.city;
+
+  if (cityFilter) {
+    conditions.push(ilike(restaurants.city, cityFilter));
+  }
+  if (input.cuisine) {
+    conditions.push(ilike(restaurants.cuisine, `%${input.cuisine}%`));
+  }
+  if (input.query) {
+    const q = `%${input.query}%`;
+    conditions.push(
+      or(ilike(restaurants.name, q), ilike(restaurants.cuisine, q))
+    );
+  }
+  if (input.minRating !== undefined) {
+    conditions.push(gte(restaurants.rating, input.minRating));
+  }
+  if (input.openOnly) {
+    conditions.push(eq(restaurants.isOpen, true));
+  }
+
+  const candidateRestaurants = await db
+    .select()
+    .from(restaurants)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(restaurants.rating), asc(restaurants.id));
+
+  if (candidateRestaurants.length === 0) return [];
+
+  const needsDishFiltering =
+    input.diet !== undefined ||
+    input.maxPrice !== undefined ||
+    input.maxSpiceLevel !== undefined ||
+    input.minSpiceLevel !== undefined ||
+    input.maxEtaMinutes !== undefined ||
+    input.query !== undefined;
+
+  const dishesByRestaurant = new Map<string, Dish[]>();
+  const allDishes = await db.select().from(dishes);
+  for (const dish of allDishes) {
+    const list = dishesByRestaurant.get(dish.restaurantId) ?? [];
+    list.push(dish);
+    dishesByRestaurant.set(dish.restaurantId, list);
+  }
+
+  const effectiveDiet = input.diet ?? user.diet;
+  const results: RestaurantDto[] = [];
+
+  for (const r of candidateRestaurants) {
+    const rDishes = dishesByRestaurant.get(r.id) ?? [];
+    const safeDishes = rDishes.filter((d) => {
+      const safety = evaluateDishSafety(
+        { diet: effectiveDiet, allergens: user.allergens },
+        d
+      );
+      if (!safety.isSafeForUser) return false;
+      if (input.maxPrice !== undefined && d.price > input.maxPrice) return false;
+      if (
+        input.maxSpiceLevel !== undefined &&
+        d.spiceLevel > input.maxSpiceLevel
+      ) {
+        return false;
+      }
+      if (
+        input.minSpiceLevel !== undefined &&
+        d.spiceLevel < input.minSpiceLevel
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const minPrep =
+      safeDishes.length > 0
+        ? Math.min(...safeDishes.map((d) => d.prepMinutes))
+        : rDishes.length > 0
+          ? Math.min(...rDishes.map((d) => d.prepMinutes))
+          : 15;
+
+    const dto = toRestaurantDto(r, user, minPrep, safeDishes.length);
+
+    if (input.maxEtaMinutes !== undefined && dto.estimatedEtaMinutes > input.maxEtaMinutes) {
+      continue;
+    }
+
+    if (needsDishFiltering && safeDishes.length === 0) {
+      // Allow explicit restaurant name match even if dish filters narrowed to 0
+      const matchesName =
+        input.query &&
+        r.name.toLowerCase().includes(input.query.toLowerCase());
+      if (!matchesName) continue;
+    }
+
+    results.push(dto);
+  }
+
+  // Prefer open restaurants first, then higher rating
+  results.sort((a, b) => {
+    if (a.isOpen !== b.isOpen) return a.isOpen ? -1 : 1;
+    if (b.rating !== a.rating) return b.rating - a.rating;
+    return a.estimatedEtaMinutes - b.estimatedEtaMinutes;
+  });
+
+  return results.slice(0, input.limit ?? 20);
+}
+
+export async function getMenu(
+  user: AuthenticatedUser,
+  options: {
+    restaurantId: string;
+    safeOnly?: boolean;
+    maxPrice?: number;
+    maxSpiceLevel?: number;
+    minSpiceLevel?: number;
+    query?: string;
+  }
+): Promise<{ restaurant: RestaurantDto; dishes: DishDto[] }> {
+  const [restaurant] = await db
+    .select()
+    .from(restaurants)
+    .where(eq(restaurants.id, options.restaurantId))
+    .limit(1);
+
+  if (!restaurant) {
+    throw new AppError(
+      "NOT_FOUND",
+      `Restaurant ${options.restaurantId} not found.`,
+      404
+    );
+  }
+
+  const conditions = [eq(dishes.restaurantId, restaurant.id)];
+  if (options.maxPrice !== undefined) {
+    conditions.push(lte(dishes.price, options.maxPrice));
+  }
+  if (options.maxSpiceLevel !== undefined) {
+    conditions.push(lte(dishes.spiceLevel, options.maxSpiceLevel));
+  }
+  if (options.minSpiceLevel !== undefined) {
+    conditions.push(gte(dishes.spiceLevel, options.minSpiceLevel));
+  }
+  if (options.query) {
+    conditions.push(ilike(dishes.name, `%${options.query}%`));
+  }
+
+  const dishRows = await db
+    .select()
+    .from(dishes)
+    .where(and(...conditions))
+    .orderBy(desc(dishes.rating), asc(dishes.price));
+
+  const minPrep =
+    dishRows.length > 0
+      ? Math.min(...dishRows.map((d) => d.prepMinutes))
+      : 15;
+  const restaurantDto = toRestaurantDto(restaurant, user, minPrep);
+
+  const mapped: DishDto[] = [];
+  for (const d of dishRows) {
+    const safety = evaluateDishSafety(user, d);
+    if (options.safeOnly && !safety.isSafeForUser) continue;
+
+    const eta = estimateDeliveryEtaMinutes(
+      { lat: restaurant.lat, lng: restaurant.lng },
+      { lat: user.lat, lng: user.lng },
+      d.prepMinutes
+    );
+
+    mapped.push({
+      id: d.id,
+      restaurantId: d.restaurantId,
+      name: d.name,
+      vegType: d.vegType,
+      jainFriendly: d.jainFriendly,
+      spiceLevel: d.spiceLevel,
+      allergens: d.allergens,
+      price: d.price,
+      prepMinutes: d.prepMinutes,
+      rating: Number(d.rating.toFixed(1)),
+      estimatedEtaMinutes: eta.etaMinutes,
+      isSafeForUser: safety.isSafeForUser,
+      blockedReasons: safety.blockedReasons,
+    });
+  }
+
+  return {
+    restaurant: restaurantDto,
+    dishes: mapped,
+  };
+}
+
+export async function findSafeAlternatives(
+  user: AuthenticatedUser,
+  restaurantId: string,
+  excludedDishId: string,
+  limit = 3
+): Promise<SafeAlternative[]> {
+  const candidates = await db
+    .select()
+    .from(dishes)
+    .where(eq(dishes.restaurantId, restaurantId))
+    .orderBy(desc(dishes.rating), asc(dishes.price));
+
+  const safe: SafeAlternative[] = [];
+  for (const dish of candidates) {
+    if (dish.id === excludedDishId) continue;
+    if (evaluateDishSafety(user, dish).isSafeForUser) {
+      safe.push({ id: dish.id, name: dish.name, price: dish.price });
+      if (safe.length >= limit) break;
+    }
+  }
+  return safe;
+}
