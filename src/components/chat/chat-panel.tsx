@@ -1,0 +1,346 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Send, Sparkles, Loader2, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import type { GenieStreamEvent } from "@/lib/agent/runner";
+import type { StoredToolCall } from "@/lib/db/schema";
+import type { CartDto, OrderDto, OrderPreviewDto } from "@/lib/schemas/commerce";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { ConfirmationCard } from "./confirmation-card";
+import { MessageBubble, type ChatMessageView } from "./message-bubble";
+
+const SUGGESTIONS = [
+  "Order something spicy under ₹300 in 30 minutes",
+  "Suggest a light dinner safe for my profile",
+  "Show me top rated open restaurants nearby",
+  "Something nice",
+];
+
+export function ChatPanel({
+  isAuthenticated,
+  onCartUpdate,
+  externalPreview,
+  onClearExternalPreview,
+}: {
+  isAuthenticated: boolean;
+  onCartUpdate: (cart: CartDto | null) => void;
+  externalPreview: OrderPreviewDto | null;
+  onClearExternalPreview: () => void;
+}) {
+  const [messages, setMessages] = useState<ChatMessageView[]>([]);
+  const [input, setInput] = useState("");
+  const [conversationId, setConversationId] = useState<string | undefined>();
+  const [streaming, setStreaming] = useState(false);
+  const [preview, setPreview] = useState<OrderPreviewDto | null>(null);
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const [placedOrder, setPlacedOrder] = useState<OrderDto | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (externalPreview) setPreview(externalPreview);
+  }, [externalPreview]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, preview, placedOrder]);
+
+  const sendMessage = async (textOverride?: string) => {
+    const text = (textOverride ?? input).trim();
+    if (!text || streaming || !isAuthenticated) return;
+
+    setInput("");
+    setPlacedOrder(null);
+    const userMsg: ChatMessageView = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      content: text,
+    };
+    const assistantId = `a-${Date.now()}`;
+    const liveToolCalls: StoredToolCall[] = [];
+
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      { id: assistantId, role: "assistant", content: "", toolCalls: [] },
+    ]);
+    setStreaming(true);
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId, message: text }),
+      });
+
+      if (!res.ok || !res.body) {
+        const errBody = await res.json().catch(() => ({}));
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  content:
+                    errBody?.error?.message ??
+                    "Sorry, Genie could not process that request right now.",
+                }
+              : m
+          )
+        );
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          const evt = JSON.parse(trimmed) as GenieStreamEvent;
+
+          if (evt.type === "meta") {
+            setConversationId(evt.conversationId);
+          } else if (evt.type === "token") {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, content: m.content + evt.text }
+                  : m
+              )
+            );
+          } else if (evt.type === "tool_call") {
+            liveToolCalls.push(evt.toolCall);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, toolCalls: [...liveToolCalls] }
+                  : m
+              )
+            );
+          } else if (evt.type === "tool_result") {
+            const idx = liveToolCalls.findIndex((t) => t.id === evt.toolCall.id);
+            if (idx >= 0) liveToolCalls[idx] = evt.toolCall;
+            else liveToolCalls.push(evt.toolCall);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, toolCalls: [...liveToolCalls] }
+                  : m
+              )
+            );
+          } else if (evt.type === "cart") {
+            onCartUpdate(evt.cart);
+          } else if (evt.type === "preview") {
+            setPreview(evt.preview);
+          } else if (evt.type === "error") {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      content: m.content
+                        ? `${m.content}\n\n[Error] ${evt.message}`
+                        : evt.message,
+                    }
+                  : m
+              )
+            );
+          } else if (evt.type === "done") {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      content: evt.text || m.content || "(Done)",
+                      toolCalls: evt.toolCalls,
+                    }
+                  : m
+              )
+            );
+          }
+        }
+      }
+    } catch {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? { ...m, content: "Network error while contacting Genie." }
+            : m
+        )
+      );
+    } finally {
+      setStreaming(false);
+    }
+  };
+
+  const handleConfirmOrder = async (
+    confirmationId: string,
+    highValueConfirmed: boolean
+  ) => {
+    setPlacingOrder(true);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmationId, highValueConfirmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: "assistant",
+            content: data?.error?.message ?? "Failed to place order.",
+          },
+        ]);
+        return;
+      }
+
+      const order = data.order as OrderDto;
+      setPlacedOrder(order);
+      setPreview(null);
+      onClearExternalPreview();
+      onCartUpdate(null);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ord-${Date.now()}`,
+          role: "assistant",
+          content: `Order placed at ${order.restaurantName}! Total: ₹${order.totalAmount}, ETA ~${order.etaMinutes} min. Track live progress on the Orders page.`,
+        },
+      ]);
+    } finally {
+      setPlacingOrder(false);
+    }
+  };
+
+  return (
+    <Card className="flex h-[calc(100vh-8rem)] flex-col overflow-hidden">
+      <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
+            <Sparkles className="h-4 w-4" />
+          </span>
+          <div>
+            <h1 className="text-sm font-semibold text-zinc-900">Genie Assistant</h1>
+            <p className="text-[11px] text-zinc-500">
+              Powered by Twiggy MCP tools · Guardrails enforced in code
+            </p>
+          </div>
+        </div>
+        <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 sm:inline-flex border border-emerald-200">
+          <ShieldCheck className="h-3.5 w-3.5" /> Safe checkout
+        </span>
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-y-auto bg-zinc-50/50 p-4">
+        {!isAuthenticated ? (
+          <div className="flex h-full flex-col items-center justify-center text-center">
+            <Sparkles className="mb-3 h-10 w-10 text-orange-500" />
+            <h2 className="text-lg font-semibold text-zinc-900">
+              Order food safely with Genie
+            </h2>
+            <p className="mt-1 max-w-md text-sm text-zinc-500">
+              Sign in or create an account with your diet, allergens, and budget so
+              Genie enforces every safety rule automatically in code.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <Link href="/signup">
+                <Button>Create Account</Button>
+              </Link>
+              <Link href="/login">
+                <Button variant="outline">Log in</Button>
+              </Link>
+            </div>
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center text-center">
+            <h2 className="text-base font-semibold text-zinc-900">
+              What are you craving today?
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-zinc-500">
+              Try a natural-language order — Genie will search menus, block allergens
+              in code, and always preview before ordering.
+            </p>
+            <div className="mt-4 flex max-w-lg flex-wrap justify-center gap-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => void sendMessage(s)}
+                  className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-700 hover:border-orange-300 hover:bg-orange-50 cursor-pointer"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          messages.map((m) => <MessageBubble key={m.id} message={m} />)
+        )}
+
+        {preview && (
+          <ConfirmationCard
+            preview={preview}
+            placing={placingOrder}
+            onConfirm={handleConfirmOrder}
+            onDismiss={() => {
+              setPreview(null);
+              onClearExternalPreview();
+            }}
+          />
+        )}
+
+        {placedOrder && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 flex items-center justify-between">
+            <span>
+              Order <strong>{placedOrder.id.slice(0, 8)}…</strong> placed ({placedOrder.status})
+            </span>
+            <Link href="/orders" className="font-semibold underline">
+              Track live →
+            </Link>
+          </div>
+        )}
+
+        <div ref={endRef} />
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void sendMessage();
+        }}
+        className="flex items-center gap-2 border-t border-zinc-200 bg-white p-3"
+      >
+        <Input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          disabled={!isAuthenticated || streaming}
+          placeholder={
+            isAuthenticated
+              ? "Ask Genie… e.g. 'spicy veg meal under ₹300 in 30 mins'"
+              : "Sign in to chat with Genie"
+          }
+        />
+        <Button type="submit" disabled={!isAuthenticated || streaming || !input.trim()}>
+          {streaming ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Send className="h-4 w-4" />
+          )}
+        </Button>
+      </form>
+    </Card>
+  );
+}
