@@ -2,7 +2,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText, streamText, type CoreMessage } from "ai";
 import type { AuthenticatedUser } from "@/lib/auth/middleware";
 import type { StoredToolCall, StoredUsage } from "@/lib/db/schema";
-import type { CartDto, OrderPreviewDto } from "@/lib/schemas/commerce";
+import type { CartDto, OrderDto, OrderPreviewDto } from "@/lib/schemas/commerce";
 import { AppError } from "@/lib/schemas/errors";
 import { estimateUsageCost } from "./cost";
 import { loadAgentMemoryContext } from "./memory";
@@ -16,6 +16,7 @@ export interface GenieTurnResult {
   latencyMs: number;
   cart: CartDto | null;
   preview: OrderPreviewDto | null;
+  order: OrderDto | null;
   model: string;
 }
 
@@ -43,6 +44,7 @@ export type GenieStreamEvent =
   | { type: "tool_result"; toolCall: StoredToolCall }
   | { type: "preview"; preview: OrderPreviewDto }
   | { type: "cart"; cart: CartDto }
+  | { type: "order"; order: OrderDto }
   | {
       type: "done";
       text: string;
@@ -68,6 +70,7 @@ export async function runGenieTurn(
     toolCalls: [],
     latestCart: null,
     latestPreview: null,
+    latestOrder: null,
   };
 
   const result = await generateText({
@@ -92,6 +95,7 @@ export async function runGenieTurn(
     latencyMs: Date.now() - startedAt,
     cart: ctx.latestCart,
     preview: ctx.latestPreview,
+    order: ctx.latestOrder,
     model: modelName,
   };
 }
@@ -120,6 +124,7 @@ export async function streamGenieTurn(params: {
     toolCalls: [],
     latestCart: null,
     latestPreview: null,
+    latestOrder: null,
     onToolEvent: ({ phase, toolCall }) => {
       params.emit({
         type: phase === "start" ? "tool_call" : "tool_result",
@@ -130,6 +135,9 @@ export async function streamGenieTurn(params: {
       }
       if (phase === "end" && ctx.latestPreview) {
         params.emit({ type: "preview", preview: ctx.latestPreview });
+      }
+      if (phase === "end" && toolCall.name === "place_order" && ctx.latestOrder) {
+        params.emit({ type: "order", order: ctx.latestOrder });
       }
     },
   };
@@ -172,6 +180,7 @@ export async function streamGenieTurn(params: {
     latencyMs,
     cart: ctx.latestCart,
     preview: ctx.latestPreview,
+    order: ctx.latestOrder,
     model: modelName,
   };
 }

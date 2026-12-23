@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Send, Sparkles, Loader2, ShieldCheck } from "lucide-react";
+import { Send, Sparkles, Loader2, ShieldCheck, SquarePen } from "lucide-react";
 import Link from "next/link";
 import type { GenieStreamEvent } from "@/lib/agent/runner";
 import type { StoredToolCall } from "@/lib/db/schema";
 import type { CartDto, OrderDto, OrderPreviewDto } from "@/lib/schemas/commerce";
+import { OrderCard } from "@/components/orders/order-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -37,7 +38,57 @@ export function ChatPanel({
   const [preview, setPreview] = useState<OrderPreviewDto | null>(null);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<OrderDto | null>(null);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || historyLoaded) return;
+    setHistoryLoaded(true);
+
+    fetch("/api/conversations", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          conversations?: Array<{ id: string }>;
+        };
+        const latest = data.conversations?.[0];
+        if (!latest) return;
+
+        const detailRes = await fetch(`/api/conversations/${latest.id}`, {
+          cache: "no-store",
+        });
+        if (!detailRes.ok) return;
+        const detail = (await detailRes.json()) as {
+          messages?: Array<{
+            id: string;
+            role: string;
+            content: string;
+            toolCalls?: StoredToolCall[] | null;
+          }>;
+        };
+
+        setConversationId(latest.id);
+        setMessages(
+          (detail.messages ?? [])
+            .filter((m) => m.role === "user" || m.role === "assistant")
+            .map((m) => ({
+              id: m.id,
+              role: m.role as "user" | "assistant",
+              content: m.content,
+              toolCalls: m.toolCalls ?? undefined,
+            }))
+        );
+      })
+      .catch(() => {});
+  }, [isAuthenticated, historyLoaded]);
+
+  const startNewChat = () => {
+    setConversationId(undefined);
+    setMessages([]);
+    setPreview(null);
+    setPlacedOrder(null);
+    onClearExternalPreview();
+  };
 
   useEffect(() => {
     if (externalPreview) setPreview(externalPreview);
@@ -142,6 +193,11 @@ export function ChatPanel({
             onCartUpdate(evt.cart);
           } else if (evt.type === "preview") {
             setPreview(evt.preview);
+          } else if (evt.type === "order") {
+            setPlacedOrder(evt.order);
+            setPreview(null);
+            onClearExternalPreview();
+            onCartUpdate(null);
           } else if (evt.type === "error") {
             setMessages((prev) =>
               prev.map((m) =>
@@ -239,9 +295,22 @@ export function ChatPanel({
             </p>
           </div>
         </div>
-        <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 sm:inline-flex border border-emerald-200">
-          <ShieldCheck className="h-3.5 w-3.5" /> Safe checkout
-        </span>
+        <div className="flex items-center gap-2">
+          {isAuthenticated && messages.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={startNewChat}
+              disabled={streaming}
+            >
+              <SquarePen className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Chat</span>
+            </Button>
+          )}
+          <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 sm:inline-flex border border-emerald-200">
+            <ShieldCheck className="h-3.5 w-3.5" /> Safe checkout
+          </span>
+        </div>
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto bg-zinc-50/50 p-4">
@@ -303,13 +372,11 @@ export function ChatPanel({
         )}
 
         {placedOrder && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 flex items-center justify-between">
-            <span>
-              Order <strong>{placedOrder.id.slice(0, 8)}…</strong> placed ({placedOrder.status})
-            </span>
-            <Link href="/orders" className="font-semibold underline">
-              Track live →
-            </Link>
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-orange-700">
+              Live Order Tracking (SSE)
+            </p>
+            <OrderCard initialOrder={placedOrder} onUpdated={setPlacedOrder} />
           </div>
         )}
 

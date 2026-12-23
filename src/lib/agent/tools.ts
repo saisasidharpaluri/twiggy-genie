@@ -12,7 +12,7 @@ import {
   runTrackOrder,
   runViewCart,
 } from "@/lib/mcp/tools";
-import type { CartDto, OrderPreviewDto } from "@/lib/schemas/commerce";
+import type { CartDto, OrderDto, OrderPreviewDto } from "@/lib/schemas/commerce";
 import { toErrorResponseBody } from "@/lib/schemas/errors";
 import {
   addToCartToolInputSchema,
@@ -29,6 +29,7 @@ export interface AgentToolContext {
   toolCalls: StoredToolCall[];
   latestCart: CartDto | null;
   latestPreview: OrderPreviewDto | null;
+  latestOrder: OrderDto | null;
   onToolEvent?: (event: {
     phase: "start" | "end";
     toolCall: StoredToolCall;
@@ -142,7 +143,18 @@ export function createGenieTools(
         "Place the current cart using a valid confirmationId from preview_order. Orders above ₹2,000 require highValueConfirmed: true after explicit second user approval.",
       parameters: placeOrderToolInputSchema,
       execute: async (args) =>
-        tracedExecute("place_order", args, () => runPlaceOrder(user, args)),
+        tracedExecute(
+          "place_order",
+          args,
+          () => runPlaceOrder(user, args),
+          (data) => {
+            if (data.order) {
+              ctx.latestOrder = data.order as OrderDto;
+              ctx.latestCart = null;
+              ctx.latestPreview = null;
+            }
+          }
+        ),
     }),
 
     track_order: tool({
