@@ -1,24 +1,30 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Send, Sparkles, Loader2, ShieldCheck, SquarePen } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Send,
+  Sparkles,
+  Loader2,
+  ShieldCheck,
+  SquarePen,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Clock,
+} from "lucide-react";
 import Link from "next/link";
 import type { GenieStreamEvent } from "@/lib/agent/runner";
+import { getTimeOfDayContext } from "@/lib/agent/suggestions";
 import type { StoredToolCall } from "@/lib/db/schema";
 import type { CartDto, OrderDto, OrderPreviewDto } from "@/lib/schemas/commerce";
+import { useVoice } from "@/hooks/use-voice";
 import { OrderCard } from "@/components/orders/order-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ConfirmationCard } from "./confirmation-card";
 import { MessageBubble, type ChatMessageView } from "./message-bubble";
-
-const SUGGESTIONS = [
-  "Order something spicy under ₹300 in 30 minutes",
-  "Suggest a light dinner safe for my profile",
-  "Show me top rated open restaurants nearby",
-  "Something nice",
-];
 
 export function ChatPanel({
   isAuthenticated,
@@ -40,6 +46,11 @@ export function ChatPanel({
   const [placedOrder, setPlacedOrder] = useState<OrderDto | null>(null);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+
+  const timeContext = useMemo(() => getTimeOfDayContext(), []);
+  const voice = useVoice((transcript) => {
+    setInput(transcript);
+  });
 
   useEffect(() => {
     if (!isAuthenticated || historyLoaded) return;
@@ -212,6 +223,7 @@ export function ChatPanel({
               )
             );
           } else if (evt.type === "done") {
+            const finalText = evt.text || "(Done)";
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -223,6 +235,7 @@ export function ChatPanel({
                   : m
               )
             );
+            voice.speak(finalText);
           }
         }
       }
@@ -295,7 +308,25 @@ export function ChatPanel({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          {voice.ttsSupported && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={voice.toggleTts}
+              title={
+                voice.ttsEnabled
+                  ? "Mute spoken replies"
+                  : "Read Genie replies aloud"
+              }
+            >
+              {voice.ttsEnabled ? (
+                <Volume2 className="h-3.5 w-3.5 text-orange-600" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          )}
           {isAuthenticated && messages.length > 0 && (
             <Button
               variant="ghost"
@@ -335,15 +366,18 @@ export function ChatPanel({
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
+            <span className="mb-2 inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-[11px] font-medium text-orange-700 border border-orange-200">
+              <Clock className="h-3 w-3" /> {timeContext.label}
+            </span>
             <h2 className="text-base font-semibold text-zinc-900">
               What are you craving today?
             </h2>
             <p className="mt-1 max-w-md text-xs text-zinc-500">
-              Try a natural-language order — Genie will search menus, block allergens
-              in code, and always preview before ordering.
+              Try English, Hinglish, or tap the mic — Genie blocks allergens in
+              code and always previews before ordering.
             </p>
             <div className="mt-4 flex max-w-lg flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
+              {timeContext.chips.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -395,11 +429,28 @@ export function ChatPanel({
           onChange={(e) => setInput(e.target.value)}
           disabled={!isAuthenticated || streaming}
           placeholder={
-            isAuthenticated
-              ? "Ask Genie… e.g. 'spicy veg meal under ₹300 in 30 mins'"
-              : "Sign in to chat with Genie"
+            voice.listening
+              ? "Listening… speak in English or Hinglish"
+              : isAuthenticated
+                ? "Ask Genie in English or Hinglish… e.g. 'kuch teekha under ₹300'"
+                : "Sign in to chat with Genie"
           }
         />
+        {voice.sttSupported && (
+          <Button
+            type="button"
+            variant={voice.listening ? "danger" : "outline"}
+            disabled={!isAuthenticated || streaming}
+            onClick={voice.toggleListening}
+            title={voice.listening ? "Stop voice input" : "Speak your order"}
+          >
+            {voice.listening ? (
+              <MicOff className="h-4 w-4" />
+            ) : (
+              <Mic className="h-4 w-4" />
+            )}
+          </Button>
+        )}
         <Button type="submit" disabled={!isAuthenticated || streaming || !input.trim()}>
           {streaming ? (
             <Loader2 className="h-4 w-4 animate-spin" />

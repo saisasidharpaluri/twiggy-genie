@@ -199,10 +199,12 @@ twiggy-genie/
 ### Good to Have
 - [x] **G1** Streaming replies with readable tool-call trace
 - [x] **G2** Preference memory from past orders (`"your usual?"`)
-- [x] **G3** Live order tracking pushed via SSE (`/api/orders/[id]/stream`)
+- [x] **G3** Live order tracking pushed directly into chat via SSE (`/api/orders/[id]/stream`)
 
-### Bonus (After Core is Complete)
-- [ ] Voice ordering / Hinglish / shared group orders / time-or-weather suggestions
+### Bonus Implemented
+- [x] **Voice ordering (speech in & out)** — browser Web Speech API (`en-IN`) mic input & optional spoken replies toggle
+- [x] **Hinglish support** — natural Hinglish ordering & responses while preserving all code-level guardrails
+- [x] **Time-of-day suggestions** — IST (`Asia/Kolkata`) meal-window prompt chips & Genie context (`breakfast`, `lunch`, `snacks`, `dinner`, `late_night`)
 
 ---
 
