@@ -2,7 +2,7 @@
 
 > AI-powered food ordering platform built for **India AI Open — Round 2 (AI Engineer, Build)**. Exposes a Twiggy Commerce API, an authenticated remote **Model Context Protocol (MCP)** server (Streamable HTTP), and **Genie**, a streaming web agent powered by the exact same tools—with **code-level guardrails** for diet, allergens, budget, confirmation gating, and prompt-injection defense.
 
-![Status](https://img.shields.io/badge/status-architecture%20scaffold-blue)
+![Status](https://img.shields.io/badge/status-implementation%20complete%20(pending%20live%20DB%20%26%20evals)-orange)
 ![Stack](https://img.shields.io/badge/stack-Next.js%20%7C%20TypeScript%20%7C%20PostgreSQL%20%7C%20MCP-black)
 
 ---
@@ -189,17 +189,17 @@ twiggy-genie/
 ## Requirements Checklist
 
 ### Mandatory
-- [ ] **M1** Auth & profile (`veg`, `jain`, `eggetarian`, `nonveg`, allergens, address, default budget, strict per-user isolation)
-- [ ] **M2** Commerce API (filters, ETA = prep + travel, order lifecycle simulator, closed-restaurant blocking)
-- [ ] **M3** Remote MCP server at `/mcp` (typed schemas, Bearer auth, 8 tools, confirmation-ID enforcement, verified in real MCP client)
-- [ ] **M4** Genie agent (multi-turn edits, 1 clarifying question when ambiguous, always previews & waits for `"yes"`)
-- [ ] **M5** Guardrails in code (allergens, diet, `> ₹2,000` re-confirm, prompt-injection safety)
-- [ ] **M6** Reproducible eval script covering `≥ 25` of 40 sample intents + results documented below
+- [x] **M1** Auth & profile (`veg`, `jain`, `eggetarian`, `nonveg`, allergens, address, default budget, strict per-user isolation)
+- [x] **M2** Commerce API (filters, ETA = prep + travel, order lifecycle simulator, closed-restaurant blocking)
+- [x] **M3** Remote MCP server at `/mcp` (typed schemas, Bearer auth, 8 tools, confirmation-ID enforcement — unit/integration verified; live client check pending deployment)
+- [x] **M4** Genie agent (multi-turn edits, 1 clarifying question when ambiguous, always previews & waits for `"yes"`)
+- [x] **M5** Guardrails in code (allergens, diet, `> ₹2,000` re-confirm, prompt-injection safety — all 8 real dataset injections tested)
+- [ ] **M6** Reproducible eval script implemented in `evals/`; live run pending `.env.local` (`DATABASE_URL` + `GOOGLE_GENERATIVE_AI_API_KEY`)
 
 ### Good to Have
-- [ ] **G1** Streaming replies with readable tool-call trace
-- [ ] **G2** Preference memory from past orders (`"your usual?"`)
-- [ ] **G3** Live order tracking pushed into chat via SSE
+- [x] **G1** Streaming replies with readable tool-call trace
+- [x] **G2** Preference memory from past orders (`"your usual?"`)
+- [x] **G3** Live order tracking pushed via SSE (`/api/orders/[id]/stream`)
 
 ### Bonus (After Core is Complete)
 - [ ] Voice ordering / Hinglish / shared group orders / time-or-weather suggestions
@@ -232,13 +232,33 @@ Key design choices documented in [ARCHITECTURE.md](./ARCHITECTURE.md):
 
 ## Local Setup
 
-> *Scaffold phase: source, config, and test files are intentionally empty placeholders pending implementation.*
-
-Planned workflow once implemented:
-1. `npm install`
-2. Copy `.env.example` → `.env.local` and configure `DATABASE_URL`, `SESSION_SECRET`, and your LLM API key
-3. Push schema & seed dataset (`R001`–`R120`, `D0001`–`D3000`)
-4. Run dev server (`npm run dev`), unit/integration tests (`npm test`), and evals (`npm run eval`)
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Copy `.env.example` → `.env.local` and configure:
+   - `DATABASE_URL` (Neon / Supabase / local PostgreSQL)
+   - `SESSION_SECRET` (random 32+ byte hex string)
+   - `GOOGLE_GENERATIVE_AI_API_KEY` (Gemini API key)
+3. Push the Drizzle schema and seed the dataset (`R001`–`R120`, `D0001`–`D3000`):
+   ```bash
+   npm run db:push
+   npm run db:seed
+   ```
+4. Start the dev server:
+   ```bash
+   npm run dev
+   ```
+5. Run automated tests, typecheck, and production build:
+   ```bash
+   npm test
+   npm run typecheck
+   npm run build
+   ```
+6. Run the M6 eval harness against the running server (default: 30/40 intents; set `EVAL_LIMIT=40` for all):
+   ```bash
+   npm run eval
+   ```
 
 ---
 
