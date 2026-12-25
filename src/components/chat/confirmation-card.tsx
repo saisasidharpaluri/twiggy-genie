@@ -21,30 +21,24 @@ export function ConfirmationCard({
     !preview.requiresHighValueReconfirm || secondConfirmChecked;
 
   return (
-    <div className="animate-fade-in-up overflow-hidden rounded-2xl border border-[#DFD5C7] bg-white shadow-[0_14px_38px_-18px_rgba(28,22,18,0.28)]">
-      {/* Dark receipt header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1C1612] px-4 py-3 text-[#FAF7F2]">
+    <div className="animate-fade-in-up overflow-hidden rounded-2xl border border-[#D4D5D9] bg-white shadow-[0_12px_32px_-12px_rgba(2,6,12,0.18)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#02060C] px-4 py-3 text-white">
         <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E8501A] text-white">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FC8019] text-white">
             <ShieldCheck className="h-4 w-4" />
           </span>
           <div>
-            <div className="text-xs font-bold tracking-[-0.01em]">
-              Confirm Order Preview
-            </div>
-            <div className="text-[11px] text-[#CFC4B5]">
+            <div className="text-xs font-extrabold">Confirm your order</div>
+            <div className="text-[11px] text-[#A9ABB2]">
               {preview.restaurantName}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 font-mono-num text-[11px] font-medium text-[#FAF7F2]">
-            <Clock className="h-3 w-3 text-[#FDE047]" /> ~{preview.etaMinutes} min
-          </span>
-        </div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 font-mono-num text-[11px] font-bold">
+          <Clock className="h-3 w-3 text-[#6EE7B7]" /> ~{preview.etaMinutes} min
+        </span>
       </div>
 
-      {/* Receipt body */}
       <div className="space-y-3 p-4">
         <div className="space-y-1.5">
           {preview.items.map((item) => (
@@ -52,61 +46,60 @@ export function ConfirmationCard({
               key={item.id}
               className="flex items-baseline justify-between gap-3 text-xs"
             >
-              <span className="text-[#2A221C]">
-                <span className="font-mono-num font-semibold text-[#E8501A]">
+              <span className="text-[#3D4152]">
+                <span className="font-mono-num font-bold text-[#FC8019]">
                   {item.quantity}×
                 </span>{" "}
-                {item.dishName}
+                <strong className="text-[#02060C]">{item.dishName}</strong>
               </span>
-              <span className="font-mono-num font-semibold text-[#1C1612]">
+              <span className="font-mono-num font-bold text-[#02060C]">
                 ₹{item.lineTotal}
               </span>
             </div>
           ))}
         </div>
 
-        {/* Perforated ticket divider */}
-        <div className="border-t border-dashed border-[#D9CFC0]" />
+        <div className="border-t border-dashed border-[#D4D5D9]" />
 
         <div className="space-y-1 text-xs">
-          <div className="flex justify-between text-[#6E6257]">
-            <span>Item subtotal</span>
+          <div className="flex justify-between text-[#686B78]">
+            <span>Item total</span>
             <span className="font-mono-num">₹{preview.subtotal}</span>
           </div>
-          <div className="flex justify-between text-[#6E6257]">
+          <div className="flex justify-between text-[#686B78]">
             <span>Delivery fee</span>
             <span className="font-mono-num">
               {preview.deliveryFee === 0 ? (
-                <span className="font-semibold text-[#176B45]">FREE</span>
+                <span className="font-bold text-[#1BA672]">FREE</span>
               ) : (
                 `₹${preview.deliveryFee}`
               )}
             </span>
           </div>
-          <div className="flex justify-between text-[#6E6257]">
+          <div className="flex justify-between text-[#686B78]">
             <span>GST (5%)</span>
             <span className="font-mono-num">₹{preview.tax}</span>
           </div>
-          <div className="flex items-baseline justify-between pt-2 text-sm font-extrabold text-[#1C1612]">
-            <span>To pay</span>
+          <div className="flex items-baseline justify-between pt-2 text-sm font-extrabold text-[#02060C]">
+            <span>TO PAY</span>
             <span className="font-mono-num text-base">
               ₹{preview.totalAmount.toLocaleString("en-IN")}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF7F2] px-3 py-2 text-[11px] text-[#5C5147] border border-[#EDE6DB]">
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#E8501A]" />
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F8F8FA] px-3 py-2 text-[11px] text-[#3D4152] border border-[#E9EAEE]">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FC8019]" />
             <span className="truncate">{preview.deliveryAddress}</span>
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1 font-mono-num text-[10px] text-[#8A7D70]">
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono-num text-[10px] text-[#686B78]">
             <Lock className="h-3 w-3" /> {preview.confirmationId.slice(0, 8)}
           </span>
         </div>
 
         {preview.warnings.length > 0 && (
-          <div className="space-y-1.5 rounded-xl border border-[#F5DCB0] bg-[#FEF6E7] p-3 text-xs text-[#9A5207]">
+          <div className="space-y-1 rounded-xl border border-[#FCD9B3] bg-[#FFF5E8] p-2.5 text-xs text-[#B85A00]">
             {preview.warnings.map((w, i) => (
               <div key={i} className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -117,17 +110,17 @@ export function ConfirmationCard({
         )}
 
         {preview.requiresHighValueReconfirm && (
-          <label className="flex items-start gap-2.5 rounded-xl border border-[#F8CACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] cursor-pointer">
+          <label className="flex items-start gap-2.5 rounded-xl border border-[#FBD5D5] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] cursor-pointer">
             <input
               type="checkbox"
               checked={secondConfirmChecked}
               onChange={(e) => setSecondConfirmChecked(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#E8501A]"
+              className="mt-0.5 h-4 w-4 accent-[#FC8019]"
             />
             <span>
-              <strong>High-value safeguard:</strong> This order exceeds ₹
-              {preview.highValueThresholdInr.toLocaleString("en-IN")}. I explicitly
-              confirm paying{" "}
+              <strong>High-value safeguard:</strong> Order exceeds ₹
+              {preview.highValueThresholdInr.toLocaleString("en-IN")}. I confirm
+              paying{" "}
               <strong className="font-mono-num">
                 ₹{preview.totalAmount.toLocaleString("en-IN")}
               </strong>
@@ -141,13 +134,14 @@ export function ConfirmationCard({
             Cancel
           </Button>
           <Button
+            variant="success"
             size="sm"
             disabled={!canSubmit || placing}
             onClick={() => onConfirm(preview.confirmationId, secondConfirmChecked)}
           >
             {placing
-              ? "Placing order…"
-              : `Confirm & Pay ₹${preview.totalAmount.toLocaleString("en-IN")}`}
+              ? "Placing…"
+              : `PAY ₹${preview.totalAmount.toLocaleString("en-IN")}`}
           </Button>
         </div>
       </div>

@@ -47,9 +47,25 @@ export default function RestaurantsPage() {
           const profile = data.user as ProfileDto;
           setUser(profile);
           setCity(profile.city);
+        } else if (typeof window !== "undefined") {
+          const saved = window.localStorage.getItem("twiggy_city");
+          if (saved) setCity(saved);
         }
       })
       .catch(() => {});
+
+    const onCityChanged = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ city?: string; profile?: ProfileDto }>).detail;
+      if (detail?.profile) setUser(detail.profile);
+      if (detail?.city) {
+        setCity(detail.city);
+        setSelectedId(null);
+        setMenuRestaurant(null);
+        setDishes([]);
+      }
+    };
+    window.addEventListener("twiggy:city-changed", onCityChanged);
+    return () => window.removeEventListener("twiggy:city-changed", onCityChanged);
   }, []);
 
   const loadRestaurants = useCallback(async () => {
@@ -102,11 +118,17 @@ export default function RestaurantsPage() {
   };
 
   return (
-    <AppShell user={user}>
+    <AppShell
+      user={user}
+      onProfileChange={(updated) => {
+        setUser(updated);
+        setCity(updated.city);
+      }}
+    >
       <div className="space-y-5">
         {/* Editorial dark header banner */}
-        <div className="relative overflow-hidden rounded-3xl bg-[#1C1612] px-6 py-7 text-[#FAF7F2] sm:px-8">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-[#E8501A]/30 blur-3xl" />
+        <div className="relative overflow-hidden rounded-3xl bg-[#02060C] px-6 py-7 text-white sm:px-8">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-[#FC8019]/35 blur-3xl" />
           <div className="relative flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#FF8552]">

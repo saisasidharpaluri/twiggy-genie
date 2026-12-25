@@ -25,7 +25,7 @@ export default function ProfilePage() {
   }, []);
 
   return (
-    <AppShell user={user}>
+    <AppShell user={user} onProfileChange={setUser}>
       <div className="mx-auto max-w-2xl space-y-5">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#E8501A]">

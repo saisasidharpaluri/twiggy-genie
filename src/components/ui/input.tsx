@@ -6,7 +6,7 @@ export const Input = React.forwardRef<
 >(({ className = "", ...props }, ref) => (
   <input
     ref={ref}
-    className={`w-full rounded-xl border border-[#E2D8C9] bg-white px-3.5 py-2.5 text-sm text-[#1C1612] placeholder:text-[#9D8F82] transition-all focus:border-[#E8501A] focus:outline-none focus:ring-3 focus:ring-[#E8501A]/15 disabled:bg-[#F5F0E8] disabled:text-[#8E8175] ${className}`}
+    className={`w-full rounded-xl border border-[#D4D5D9] bg-white px-3.5 py-2.5 text-sm text-[#02060C] placeholder:text-[#93959F] transition-all focus:border-[#FC8019] focus:outline-none focus:ring-2 focus:ring-[#FC8019]/20 disabled:bg-[#F2F3F5] disabled:text-[#93959F] ${className}`}
     {...props}
   />
 ));

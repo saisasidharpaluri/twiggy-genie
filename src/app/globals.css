@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #faf7f2;
-  --bg-warm: #f3ede3;
+  --bg: #f6f6f8;
   --surface: #ffffff;
-  --border: #e9e1d5;
-  --border-strong: #d9cfc0;
-  --ink: #1c1612;
-  --ink-muted: #6e6257;
-  --saffron: #e8501a;
-  --saffron-hover: #c93f10;
-  --cardamom: #176b45;
-  --turmeric: #d97706;
+  --border: #e9eaee;
+  --border-strong: #d4d5d9;
+  --ink: #02060c;
+  --ink-secondary: #3d4152;
+  --ink-muted: #686b78;
+  --swiggy: #fc8019;
+  --swiggy-hover: #e46e0d;
+  --green: #1ba672;
+  --green-dark: #158b5f;
 }
 
 * {
@@ -38,36 +38,36 @@ body {
 }
 
 .bg-editorial {
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(at 0% 0%, rgba(232, 80, 26, 0.06) 0px, transparent 48%),
-    radial-gradient(at 100% 0%, rgba(217, 119, 6, 0.05) 0px, transparent 42%);
-}
-
-.receipt-edge {
-  background-image: radial-gradient(circle at 8px 0, transparent 0, transparent 5px, #ffffff 5.5px);
-  background-size: 16px 8px;
+  background-color: #f6f6f8;
 }
 
 .custom-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 .custom-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 .custom-scroll::-webkit-scrollbar-thumb {
-  background: #dfd5c7;
+  background: #d4d5d9;
   border-radius: 999px;
 }
 .custom-scroll::-webkit-scrollbar-thumb:hover {
-  background: #cbbda9;
+  background: #b5b7be;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -76,5 +76,5 @@ body {
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeInUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

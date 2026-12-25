@@ -34,7 +34,7 @@ export default function OrdersPage() {
   }, []);
 
   return (
-    <AppShell user={user}>
+    <AppShell user={user} onProfileChange={setUser}>
       <div className="mx-auto max-w-3xl space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

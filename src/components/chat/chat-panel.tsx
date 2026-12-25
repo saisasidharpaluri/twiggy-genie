@@ -4,15 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Clock,
-  Flame,
   Loader2,
+  MapPin,
   Mic,
   MicOff,
   Send,
   ShieldCheck,
-  Sparkles,
   SquarePen,
-  Terminal,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -21,23 +19,37 @@ import type { GenieStreamEvent } from "@/lib/agent/runner";
 import { getTimeOfDayContext } from "@/lib/agent/suggestions";
 import type { StoredToolCall } from "@/lib/db/schema";
 import type { CartDto, OrderDto, OrderPreviewDto } from "@/lib/schemas/commerce";
+import type { ProfileDto } from "@/lib/schemas/profile";
 import { useVoice } from "@/hooks/use-voice";
 import { OrderCard } from "@/components/orders/order-card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { ConfirmationCard } from "./confirmation-card";
 import { MessageBubble, type ChatMessageView } from "./message-bubble";
 
+const CRAVING_TILES = [
+  { label: "Biryani", emoji: "🍛", bg: "bg-[#FFF3EA]", prompt: "Show me Biryani options safe for my profile" },
+  { label: "South Indian", emoji: "🥞", bg: "bg-[#E8F8F1]", prompt: "South Indian dishes under ₹350" },
+  { label: "Meetha", emoji: "🍮", bg: "bg-[#FDF2F8]", prompt: "meetha" },
+  { label: "Street Food", emoji: "🥟", bg: "bg-[#FFF5E8]", prompt: "Spicy Street Food snacks under ₹250" },
+  { label: "North Indian", emoji: "🍲", bg: "bg-[#FEF2F2]", prompt: "North Indian dinner under ₹350" },
+  { label: "Chinese", emoji: "🍜", bg: "bg-[#EFF6FF]", prompt: "Chinese food safe for my profile" },
+  { label: "Healthy", emoji: "🥗", bg: "bg-[#ECFEF5]", prompt: "Healthy light meal under ₹350" },
+  { label: "Seafood", emoji: "🦐", bg: "bg-[#EEF2FF]", prompt: "Seafood options safe for my profile" },
+];
+
 export function ChatPanel({
+  user,
   isAuthenticated,
   onCartUpdate,
+  onQuickAddDish,
   externalPreview,
   onClearExternalPreview,
 }: {
+  user?: ProfileDto | null;
   isAuthenticated: boolean;
   onCartUpdate: (cart: CartDto | null) => void;
+  onQuickAddDish?: (dishId: string) => Promise<boolean>;
   externalPreview: OrderPreviewDto | null;
   onClearExternalPreview: () => void;
 }) {
@@ -290,7 +302,7 @@ export function ChatPanel({
         {
           id: `ord-${Date.now()}`,
           role: "assistant",
-          content: `Order placed at ${order.restaurantName}! Total: ₹${order.totalAmount}, ETA ~${order.etaMinutes} min. Live status is streaming below.`,
+          content: `Order placed at **${order.restaurantName}**! Total **₹${order.totalAmount}**, ETA **~${order.etaMinutes} min**. Live status is streaming below.`,
         },
       ]);
     } finally {
@@ -300,146 +312,148 @@ export function ChatPanel({
 
   if (!isAuthenticated) {
     return (
-      <Card className="overflow-hidden border-[#DFD5C7]">
-        <div className="relative overflow-hidden bg-[#1C1612] px-6 py-10 text-[#FAF7F2] sm:px-10 sm:py-12">
-          {/* Warm ambient glow */}
-          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#E8501A]/30 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 left-10 h-56 w-56 rounded-full bg-[#D97706]/20 blur-3xl" />
-
-          <div className="relative max-w-2xl space-y-5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold tracking-[0.02em] text-[#FDE047] backdrop-blur">
-              <Sparkles className="h-3 w-3" /> Live MCP Server · 120 Kitchens · 6 Cities
-            </span>
-
-            <h1 className="text-3xl font-extrabold leading-[1.08] tracking-[-0.035em] sm:text-5xl">
-              Tell Genie what you crave.
-              <br />
-              <span className="text-[#FF8552]">Guardrails handle the rest.</span>
-            </h1>
-
-            <p className="max-w-xl text-sm leading-relaxed text-[#CFC4B5] sm:text-base">
-              Order naturally in English, Hinglish, or voice — from Twiggy Genie or
-              any MCP client. Allergens, diet rules, closed kitchens, and orders
-              above ₹2,000 are enforced strictly in code, never just prompts.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link href="/signup">
-                <Button size="lg">
-                  Start ordering <ArrowRight className="h-4 w-4" />
-                </Button>
-              </Link>
-              <Link href="/restaurants">
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="border-white/20 bg-white/5 text-[#FAF7F2] hover:bg-white/10 hover:border-white/30"
-                >
-                  Browse 120 kitchens
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          {/* Interactive preview transcript */}
-          <div className="relative mt-8 rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-md">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5 text-[11px] text-[#CFC4B5]">
-              <span className="inline-flex items-center gap-1.5 font-mono-num">
-                <Terminal className="h-3.5 w-3.5 text-[#FF8552]" />
-                POST /mcp · Bearer authenticated
-              </span>
-              <span className="inline-flex items-center gap-1 text-[#6EE7B7] font-semibold">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#6EE7B7]" /> 0% violations
-              </span>
-            </div>
-
-            <div className="mt-3 space-y-2.5 text-xs">
-              <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-[#E8501A] px-3.5 py-2 font-medium text-white">
-                &ldquo;Order something spicy under ₹300 in 30 mins, no peanuts, I&apos;m vegetarian&rdquo;
+      <div className="space-y-6">
+        <div className="overflow-hidden rounded-3xl bg-[#FC8019] px-6 py-10 text-white shadow-[0_20px_50px_-20px_rgba(252,128,25,0.5)] sm:px-10 sm:py-12">
+          <div className="grid items-center gap-8 lg:grid-cols-[1.2fr_0.8fr]">
+            <div className="space-y-4">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold backdrop-blur">
+                <MapPin className="h-3.5 w-3.5" /> 120 kitchens · 3,000 real dishes · 6 cities
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 pl-1 font-mono-num text-[10px]">
-                <span className="rounded-md bg-white/10 px-2 py-0.5 text-[#FAF7F2]">
-                  search_restaurants(spice≥3, ≤₹300, ≤30m)
-                </span>
-                <span className="rounded-md bg-[#176B45]/40 px-2 py-0.5 text-[#A7F3D0]">
-                  ✓ peanut blocked
-                </span>
-                <span className="rounded-md bg-[#176B45]/40 px-2 py-0.5 text-[#A7F3D0]">
-                  ✓ injection stripped
-                </span>
-              </div>
-              <div className="max-w-[88%] rounded-2xl rounded-tl-sm bg-white/10 px-3.5 py-2 text-[#F3EDE3]">
-                Found <strong>Kadai Paneer (Regular)</strong> — ₹272, spice 4/5, ETA ~24 min,
-                peanut-free &amp; vegetarian. Ready for your preview &amp; confirmation?
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Trust pillars footer */}
-        <div className="grid divide-y divide-[#EFE8DD] bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          {[
-            {
-              title: "Code-level safety",
-              desc: "Diet hierarchy, allergens & closed-kitchen blocks enforced in DB transactions.",
-            },
-            {
-              title: "Receipt-gated checkout",
-              desc: "place_order requires a single-use SHA-256 confirmationId (+ ₹2,000 lock).",
-            },
-            {
-              title: "Remote MCP ready",
-              desc: "Connect Claude Desktop, Cursor, or MCP Inspector directly to /mcp.",
-            },
-          ].map((item) => (
-            <div key={item.title} className="p-5">
-              <div className="text-xs font-extrabold tracking-[-0.01em] text-[#1C1612]">
-                {item.title}
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#6E6257]">
-                {item.desc}
+              <h1 className="text-3xl font-extrabold leading-[1.08] tracking-[-0.035em] sm:text-5xl">
+                Order food in one message.
+                <br />
+                Safe by code.
+              </h1>
+              <p className="max-w-lg text-sm font-medium leading-relaxed text-white/90 sm:text-base">
+                Chat in English, Hinglish, or voice — every dish comes directly from
+                Twiggy&apos;s real dataset with allergens, diet, and ₹2,000 checks
+                enforced on the server.
               </p>
+              <div className="flex flex-wrap gap-3 pt-1">
+                <Link href="/signup">
+                  <Button
+                    size="lg"
+                    className="bg-white text-[#02060C] hover:bg-[#FFF8F2] shadow-md"
+                  >
+                    Start ordering <ArrowRight className="h-4 w-4 text-[#FC8019]" />
+                  </Button>
+                </Link>
+                <Link href="/restaurants">
+                  <Button
+                    size="lg"
+                    className="border border-white/40 bg-transparent text-white hover:bg-white/15"
+                  >
+                    Browse restaurants
+                  </Button>
+                </Link>
+              </div>
             </div>
-          ))}
+
+            {/* Compact Swiggy-style live card preview */}
+            <div className="rounded-2xl bg-white p-4 text-[#02060C] shadow-[0_18px_40px_-14px_rgba(2,6,12,0.28)]">
+              <div className="flex items-center justify-between border-b border-[#EFEFF2] pb-2.5 text-xs">
+                <span className="font-extrabold">Genie Live Preview</span>
+                <span className="rounded-md bg-[#E8F8F1] px-2 py-0.5 text-[10px] font-bold text-[#117A53]">
+                  ✓ Guardrails ON
+                </span>
+              </div>
+              <div className="mt-3 space-y-2.5 text-xs">
+                <div className="ml-auto w-fit rounded-2xl rounded-br-sm bg-[#02060C] px-3 py-1.5 font-medium text-white">
+                  meetha chahiye under ₹200
+                </div>
+                <div className="rounded-xl border border-[#E9EAEE] bg-[#F8F8FA] p-2.5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-[#02060C]">Rasmalai (Large)</div>
+                      <div className="text-[10.5px] text-[#686B78]">
+                        Biryani Express 31 · D0769
+                      </div>
+                    </div>
+                    <span className="rounded-lg border border-[#1BA672] bg-white px-2.5 py-1 text-[10px] font-extrabold text-[#1BA672]">
+                      + ADD
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-[11px] font-semibold text-[#686B78]">
+                  <span>Remote MCP: /mcp</span>
+                  <span className="text-[#1BA672]">0% violations</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </Card>
+
+        {/* Craving row */}
+        <div className="rounded-2xl border border-[#E9EAEE] bg-white p-5">
+          <h2 className="mb-4 text-base font-extrabold tracking-[-0.02em] text-[#02060C]">
+            What&apos;s on your mind?
+          </h2>
+          <div className="grid grid-cols-4 gap-3 sm:grid-cols-8">
+            {CRAVING_TILES.map((c) => (
+              <Link
+                key={c.label}
+                href="/restaurants"
+                className="flex flex-col items-center gap-2 rounded-xl p-2 text-center transition-transform hover:-translate-y-0.5"
+              >
+                <span
+                  className={`flex h-14 w-14 items-center justify-center rounded-full text-2xl ${c.bg}`}
+                >
+                  {c.emoji}
+                </span>
+                <span className="text-[11px] font-bold text-[#3D4152]">
+                  {c.label}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Card className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE8DD] bg-[#FAF7F2]/60 px-4 py-3">
+    <Card className="flex h-[calc(100vh-7.5rem)] min-h-[560px] flex-col overflow-hidden">
+      {/* Crisp Swiggy-style top bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEFF2] bg-white px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1C1612] text-[#FDE047] shadow-xs">
-            <Sparkles className="h-4 w-4" />
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FC8019] text-sm font-black text-white shadow-[0_3px_10px_rgba(252,128,25,0.3)]">
+            G
           </span>
           <div>
-            <h1 className="text-sm font-bold tracking-[-0.01em] text-[#1C1612]">
-              Genie Assistant
-            </h1>
-            <p className="text-[11px] text-[#7A6D60]">
-              Shared MCP tools · English, Hinglish &amp; Voice
+            <div className="flex items-center gap-2">
+              <h1 className="text-[15px] font-extrabold tracking-[-0.02em] text-[#02060C]">
+                Twiggy Genie
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F8F1] px-2 py-0.5 text-[10px] font-bold text-[#117A53]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1BA672]" /> Online
+              </span>
+            </div>
+            <p className="text-[11px] font-medium text-[#686B78]">
+              {user
+                ? `${user.city} · ${user.diet}${
+                    user.allergens.length > 0
+                      ? ` · No ${user.allergens.join(", ")}`
+                      : ""
+                  } · Budget ₹${user.defaultBudget}`
+                : "Powered by real dataset & MCP tools"}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {voice.ttsSupported && (
             <Button
               variant="ghost"
               size="sm"
               onClick={voice.toggleTts}
               title={
-                voice.ttsEnabled
-                  ? "Mute spoken replies"
-                  : "Read Genie replies aloud"
+                voice.ttsEnabled ? "Mute voice replies" : "Read replies aloud"
               }
             >
               {voice.ttsEnabled ? (
-                <Volume2 className="h-3.5 w-3.5 text-[#E8501A]" />
+                <Volume2 className="h-4 w-4 text-[#FC8019]" />
               ) : (
-                <VolumeX className="h-3.5 w-3.5" />
+                <VolumeX className="h-4 w-4" />
               )}
             </Button>
           )}
@@ -450,59 +464,72 @@ export function ChatPanel({
               onClick={startNewChat}
               disabled={streaming}
             >
-              <SquarePen className="h-3.5 w-3.5" />
+              <SquarePen className="h-4 w-4" />
               <span className="hidden sm:inline">New chat</span>
             </Button>
           )}
-          <Badge variant="success">
-            <ShieldCheck className="h-3 w-3" /> Safe checkout
-          </Badge>
         </div>
       </div>
 
-      {/* Scrollable transcript */}
-      <div className="custom-scroll flex-1 space-y-4 overflow-y-auto bg-[#FAF7F2]/45 p-4 sm:p-5">
+      {/* Chat canvas */}
+      <div className="custom-scroll flex-1 space-y-4 overflow-y-auto bg-[#F6F6F8] p-4 sm:p-5">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center py-6 text-center">
-            <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#F9CBB7] bg-[#FFF1EB] px-3 py-1 text-[11px] font-semibold text-[#C93F10]">
-              <Clock className="h-3 w-3" /> {timeContext.label}
-            </span>
-            <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-[#1C1612]">
-              What sounds good right now?
-            </h2>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#6E6257]">
-              Type in English or Hinglish, or tap the mic. Genie checks diet &amp;
-              allergens in code and always shows a receipt before ordering.
-            </p>
+          <div className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-6 py-4">
+            <div className="text-center">
+              <span className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-[#FFF3EA] px-3 py-1 text-[11px] font-bold text-[#D85F00]">
+                <Clock className="h-3 w-3" /> {timeContext.label}
+              </span>
+              <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-[#02060C] sm:text-3xl">
+                What&apos;s on your mind{user ? `, ${user.name.split(" ")[0]}` : ""}?
+              </h2>
+              <p className="mt-1 text-xs font-medium text-[#686B78]">
+                Every dish shown is pulled live from your city&apos;s kitchens with 1-tap Add.
+              </p>
+            </div>
 
-            <div className="mt-6 grid w-full max-w-xl gap-2.5 sm:grid-cols-2">
-              {timeContext.chips.map((s, idx) => (
+            {/* Swiggy-style category circles */}
+            <div className="grid grid-cols-4 gap-2 sm:gap-3">
+              {CRAVING_TILES.map((c) => (
+                <button
+                  key={c.label}
+                  type="button"
+                  onClick={() => void sendMessage(c.prompt)}
+                  className="group flex flex-col items-center gap-1.5 rounded-2xl border border-transparent bg-white p-3 transition-all hover:-translate-y-0.5 hover:border-[#FED3B0] hover:shadow-[0_6px_18px_-8px_rgba(252,128,25,0.35)] cursor-pointer"
+                >
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-full text-2xl transition-transform group-hover:scale-105 ${c.bg}`}
+                  >
+                    {c.emoji}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#3D4152] group-hover:text-[#FC8019]">
+                    {c.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {/* Quick prompt pills */}
+            <div className="flex flex-wrap justify-center gap-2">
+              {timeContext.chips.map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => void sendMessage(s)}
-                  className="group flex items-start justify-between gap-2 rounded-2xl border border-[#E7DFD3] bg-white p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-[#E8501A]/50 hover:shadow-[0_10px_24px_-16px_rgba(232,80,26,0.45)] cursor-pointer"
+                  className="rounded-full border border-[#E2E4E9] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3D4152] transition-all hover:border-[#FC8019] hover:text-[#FC8019] cursor-pointer"
                 >
-                  <div className="space-y-1">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#9D8F82]">
-                      {idx === 0 ? (
-                        <Flame className="h-3 w-3 text-[#E8501A]" />
-                      ) : (
-                        <Sparkles className="h-3 w-3 text-[#D97706]" />
-                      )}
-                      {idx === 1 ? "Hinglish" : idx === 3 ? "Clarify test" : "Quick order"}
-                    </span>
-                    <div className="text-xs font-semibold leading-snug text-[#1C1612]">
-                      {s}
-                    </div>
-                  </div>
-                  <ArrowRight className="mt-1 h-3.5 w-3.5 shrink-0 text-[#CBBDA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#E8501A]" />
+                  {s}
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          messages.map((m) => <MessageBubble key={m.id} message={m} />)
+          messages.map((m) => (
+            <MessageBubble
+              key={m.id}
+              message={m}
+              onQuickAdd={onQuickAddDish}
+            />
+          ))
         )}
 
         {preview && (
@@ -519,8 +546,8 @@ export function ChatPanel({
 
         {placedOrder && (
           <div className="space-y-1.5 animate-fade-in-up">
-            <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#C93F10]">
-              Live order tracking · SSE stream
+            <p className="inline-flex items-center gap-1 text-[10.5px] font-extrabold uppercase tracking-[0.06em] text-[#1BA672]">
+              <ShieldCheck className="h-3.5 w-3.5" /> Live order tracking · SSE
             </p>
             <OrderCard initialOrder={placedOrder} onUpdated={setPlacedOrder} />
           </div>
@@ -529,48 +556,59 @@ export function ChatPanel({
         <div ref={endRef} />
       </div>
 
-      {/* Composer */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void sendMessage();
-        }}
-        className="flex items-center gap-2 border-t border-[#EFE8DD] bg-white p-3"
-      >
-        <Input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          disabled={streaming}
-          placeholder={
-            voice.listening
-              ? "Listening… speak in English or Hinglish"
-              : "Ask Genie… e.g. 'kuch teekha ₹300 ke andar' or 'make it two'"
-          }
-          className="border-0 bg-[#FAF7F2] focus:bg-white"
-        />
-        {voice.sttSupported && (
-          <Button
-            type="button"
-            variant={voice.listening ? "danger" : "outline"}
+      {/* Floating pill composer */}
+      <div className="border-t border-[#EFEFF2] bg-white px-4 py-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendMessage();
+          }}
+          className="flex items-center gap-2 rounded-full border border-[#D4D5D9] bg-[#F8F8FA] py-1.5 pl-4 pr-1.5 shadow-[0_2px_10px_rgba(2,6,12,0.04)] transition-all focus-within:border-[#FC8019] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#FC8019]/15"
+        >
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
             disabled={streaming}
-            onClick={voice.toggleListening}
-            title={voice.listening ? "Stop voice input" : "Speak your order"}
-          >
-            {voice.listening ? (
-              <MicOff className="h-4 w-4" />
-            ) : (
-              <Mic className="h-4 w-4" />
-            )}
-          </Button>
-        )}
-        <Button type="submit" disabled={streaming || !input.trim()}>
-          {streaming ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Send className="h-4 w-4" />
+            placeholder={
+              voice.listening
+                ? "Listening… speak in English or Hinglish"
+                : "Ask for biryani, meetha, spicy under ₹300…"
+            }
+            className="flex-1 bg-transparent text-sm font-medium text-[#02060C] placeholder:text-[#93959F] focus:outline-none"
+          />
+          {voice.sttSupported && (
+            <button
+              type="button"
+              disabled={streaming}
+              onClick={voice.toggleListening}
+              title={voice.listening ? "Stop voice input" : "Speak your order"}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                voice.listening
+                  ? "bg-[#DC2626] text-white"
+                  : "text-[#686B78] hover:bg-[#EFEFF2] hover:text-[#02060C]"
+              }`}
+            >
+              {voice.listening ? (
+                <MicOff className="h-4 w-4" />
+              ) : (
+                <Mic className="h-4 w-4" />
+              )}
+            </button>
           )}
-        </Button>
-      </form>
+          <button
+            type="submit"
+            disabled={streaming || !input.trim()}
+            aria-label="Send message"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FC8019] text-white shadow-[0_2px_8px_rgba(252,128,25,0.35)] transition-all hover:bg-[#E46E0D] disabled:bg-[#FC8019]/35 cursor-pointer disabled:cursor-not-allowed"
+          >
+            {streaming ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+          </button>
+        </form>
+      </div>
     </Card>
   );
 }

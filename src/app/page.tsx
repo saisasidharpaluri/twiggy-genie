@@ -13,8 +13,16 @@ export default function HomePage() {
   const [preview, setPreview] = useState<OrderPreviewDto | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
-  const { cart, setCart, loading, error, setError, updateItemQty, clear } =
-    useCart(Boolean(user));
+  const {
+    cart,
+    setCart,
+    loading,
+    error,
+    setError,
+    addItem,
+    updateItemQty,
+    clear,
+  } = useCart(Boolean(user));
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
@@ -26,6 +34,15 @@ export default function HomePage() {
       })
       .catch(() => {});
   }, []);
+
+  const handleQuickAddDish = async (dishId: string): Promise<boolean> => {
+    const result = await addItem(dishId, 1, false);
+    if (!result.ok) {
+      setError(result.error);
+      return false;
+    }
+    return true;
+  };
 
   const handlePreviewOrder = async () => {
     setPreviewLoading(true);
@@ -44,16 +61,18 @@ export default function HomePage() {
   };
 
   return (
-    <AppShell user={user}>
+    <AppShell user={user} onProfileChange={setUser}>
       {user ? (
         <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
           <ChatPanel
+            user={user}
             isAuthenticated
             onCartUpdate={(updated) => setCart(updated)}
+            onQuickAddDish={handleQuickAddDish}
             externalPreview={preview}
             onClearExternalPreview={() => setPreview(null)}
           />
-          <div className="lg:h-[calc(100vh-8.5rem)] lg:min-h-[540px]">
+          <div className="lg:h-[calc(100vh-7.5rem)] lg:min-h-[560px]">
             <CartPanel
               cart={cart}
               loading={loading}
@@ -68,6 +87,7 @@ export default function HomePage() {
       ) : (
         <div className="mx-auto max-w-5xl">
           <ChatPanel
+            user={null}
             isAuthenticated={false}
             onCartUpdate={(updated) => setCart(updated)}
             externalPreview={null}

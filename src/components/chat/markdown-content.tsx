@@ -18,7 +18,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <strong
           key={`${keyPrefix}-b-${partIdx}`}
-          className="font-bold text-[#1C1612]"
+          className="font-bold text-[#02060C]"
         >
           {token.slice(2, -2)}
         </strong>
@@ -27,7 +27,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <code
           key={`${keyPrefix}-c-${partIdx}`}
-          className="rounded-md border border-[#E5DCCF] bg-[#FAF7F2] px-1.5 py-0.5 font-mono-num text-[11.5px] font-medium text-[#C93F10]"
+          className="rounded-md bg-[#FFF3EA] px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-[#D85F00]"
         >
           {token.slice(1, -1)}
         </code>
@@ -59,11 +59,6 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
 }
 
-/**
- * Lightweight, XSS-safe React JSX Markdown renderer for Genie replies.
- * Renders GFM tables, headings, bold/italic, inline code, and lists cleanly
- * with zero dangerouslySetInnerHTML.
- */
 export function MarkdownContent({ content }: { content: string }) {
   const lines = content.split("\n");
   const blocks: React.ReactNode[] = [];
@@ -78,7 +73,6 @@ export function MarkdownContent({ content }: { content: string }) {
       continue;
     }
 
-    // GFM Table
     if (
       trimmed.includes("|") &&
       i + 1 < lines.length &&
@@ -95,29 +89,31 @@ export function MarkdownContent({ content }: { content: string }) {
       blocks.push(
         <div
           key={`tbl-${i}`}
-          className="custom-scroll my-2.5 overflow-x-auto rounded-xl border border-[#E7DFD3] bg-white"
+          className="custom-scroll my-2.5 overflow-x-auto rounded-xl border border-[#E9EAEE] bg-white"
         >
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[#E7DFD3] bg-[#FAF7F2]">
+              <tr className="border-b border-[#E9EAEE] bg-[#F8F8FA]">
                 {headers.map((h, hi) => (
                   <th
                     key={hi}
-                    className="whitespace-nowrap px-3 py-2 text-[11px] font-bold uppercase tracking-[0.04em] text-[#5C5147]"
+                    className="whitespace-nowrap px-3 py-2 text-[10.5px] font-extrabold uppercase tracking-[0.04em] text-[#686B78]"
                   >
                     {renderInline(h, `th-${i}-${hi}`)}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1EAE0]">
+            <tbody className="divide-y divide-[#F1F2F4]">
               {rows.map((row, ri) => (
-                <tr key={ri} className="hover:bg-[#FAF7F2]/60 transition-colors">
+                <tr key={ri} className="hover:bg-[#FFF9F4] transition-colors">
                   {row.map((cell, ci) => (
                     <td
                       key={ci}
-                      className={`px-3 py-2 text-[#2A221C] ${
-                        /^[₹\d~]/.test(cell) ? "font-mono-num whitespace-nowrap" : ""
+                      className={`px-3 py-2 text-[#3D4152] ${
+                        /^[₹\d~]/.test(cell)
+                          ? "font-mono-num whitespace-nowrap font-semibold text-[#02060C]"
+                          : ""
                       }`}
                     >
                       {renderInline(cell, `td-${i}-${ri}-${ci}`)}
@@ -132,13 +128,12 @@ export function MarkdownContent({ content }: { content: string }) {
       continue;
     }
 
-    // Heading
     const headingMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
     if (headingMatch) {
       blocks.push(
         <h3
           key={`h-${i}`}
-          className="mt-2 mb-1 text-[13.5px] font-extrabold tracking-[-0.01em] text-[#1C1612]"
+          className="mt-2 mb-1 text-[13.5px] font-extrabold tracking-[-0.01em] text-[#02060C]"
         >
           {renderInline(headingMatch[2] ?? "", `h-${i}`)}
         </h3>
@@ -147,7 +142,6 @@ export function MarkdownContent({ content }: { content: string }) {
       continue;
     }
 
-    // Unordered list
     if (/^[-*•]\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^[-*•]\s+/.test((lines[i] ?? "").trim())) {
@@ -164,7 +158,6 @@ export function MarkdownContent({ content }: { content: string }) {
       continue;
     }
 
-    // Ordered list
     if (/^\d+\.\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^\d+\.\s+/.test((lines[i] ?? "").trim())) {
@@ -181,7 +174,6 @@ export function MarkdownContent({ content }: { content: string }) {
       continue;
     }
 
-    // Regular paragraph
     blocks.push(
       <p key={`p-${i}`} className="my-1 first:mt-0 last:mb-0">
         {renderInline(line, `p-${i}`)}
@@ -190,5 +182,5 @@ export function MarkdownContent({ content }: { content: string }) {
     i += 1;
   }
 
-  return <div className="space-y-1 break-words">{blocks}</div>;
+  return <div className="space-y-1 break-words leading-relaxed">{blocks}</div>;
 }

@@ -5,13 +5,13 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const variants: Record<NonNullable<BadgeProps["variant"]>, string> = {
-  default: "bg-[#F3EDE3] text-[#5C5147]",
-  success: "bg-[#ECF7F1] text-[#145C3B] border border-[#C6E8D5]",
-  warning: "bg-[#FEF6E7] text-[#9A5207] border border-[#F5DCB0]",
-  danger: "bg-[#FEF2F2] text-[#B42318] border border-[#F8CACA]",
-  brand: "bg-[#FFF1EB] text-[#C93F10] border border-[#F9CBB7]",
-  outline: "border border-[#E5DCCF] text-[#5C5147] bg-white",
-  dark: "bg-[#1C1612] text-[#FAF7F2]",
+  default: "bg-[#F2F3F5] text-[#3D4152]",
+  success: "bg-[#E8F8F1] text-[#117A53] border border-[#C1EBD9]",
+  warning: "bg-[#FFF5E8] text-[#B85A00] border border-[#FCD9B3]",
+  danger: "bg-[#FEF2F2] text-[#C81E1E] border border-[#FBD5D5]",
+  brand: "bg-[#FFF3EA] text-[#D85F00] border border-[#FED3B0]",
+  outline: "border border-[#E2E4E9] text-[#3D4152] bg-white",
+  dark: "bg-[#02060C] text-white",
 };
 
 export function Badge({
@@ -21,7 +21,7 @@ export function Badge({
 }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.01em] ${variants[variant]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-bold tracking-[0.01em] ${variants[variant]} ${className}`}
       {...props}
     />
   );
