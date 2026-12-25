@@ -2,7 +2,12 @@
 
 > AI-powered food ordering platform built for **India AI Open — Round 2 (AI Engineer, Build)**. Exposes a Twiggy Commerce API, an authenticated remote **Model Context Protocol (MCP)** server (Streamable HTTP), and **Genie**, a streaming web agent powered by the exact same tools—with **code-level guardrails** for diet, allergens, budget, confirmation gating, and prompt-injection defense.
 
-![Status](https://img.shields.io/badge/status-live%20verified%20(pending%20Vercel%20deploy)-brightgreen)
+![Status](https://img.shields.io/badge/status-live%20verified%20on%20Vercel-brightgreen)
+![Live](https://img.shields.io/badge/live-twiggy--genie--flame--nu.vercel.app-orange)
+
+**Live App:** https://twiggy-genie-flame-nu.vercel.app/  
+**Remote MCP Endpoint:** `https://twiggy-genie-flame-nu.vercel.app/mcp`  
+**Eval Token Endpoint:** `POST https://twiggy-genie-flame-nu.vercel.app/api/eval/token`
 ![Stack](https://img.shields.io/badge/stack-Next.js%20%7C%20TypeScript%20%7C%20PostgreSQL%20%7C%20MCP-black)
 
 ---
@@ -49,7 +54,7 @@ Creates a fresh isolated user with the requested dietary/allergen profile and re
 **Request:**
 
 ```bash
-curl -X POST http://localhost:3000/api/eval/token \
+curl -X POST https://twiggy-genie-flame-nu.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{
     "diet": "veg",
@@ -83,7 +88,7 @@ Example MCP client config (for Cursor / MCP Inspector / compatible clients):
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "https://<your-live-url>/mcp",
+      "url": "https://twiggy-genie-flame-nu.vercel.app/mcp",
       "headers": {
         "Authorization": "Bearer <token>"
       }
