@@ -36,12 +36,11 @@ A user should be able to say:
 
 ## Planned Tech Stack
 
-- **Framework:** Next.js (App Router) + TypeScript + Tailwind CSS
-- **Database:** PostgreSQL (Neon or Supabase) + Drizzle ORM
-- **Validation:** Zod (shared across REST API, MCP tool schemas, and services)
-- **MCP Server:** Official MCP TypeScript SDK (`@modelcontextprotocol/sdk`), Streamable HTTP transport
-- **Agent SDK:** Vercel AI SDK (provider-agnostic: Gemini / Groq / OpenRouter / OpenAI with tool calling)
-- **Testing & Evals:** Vitest + custom end-to-end eval harness (`evals/`)
+- **MCP Server:** Official MCP TypeScript SDK (`@modelcontextprotocol/sdk`), stateless `WebStandardStreamableHTTPServerTransport`
+- **Agent SDK:** Vercel AI SDK (`ai`) with **multi-model instant fallback** (`maxRetries: 0`): Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → `qwen/qwen3.8-27b` → Gemini `gemini-2.5-flash-lite`
+- **Database:** PostgreSQL 17 (Supabase) + Drizzle ORM (`pg` driver)
+- **UI & Fonts:** Swiggy-inspired interface (`Plus Jakarta Sans` + `JetBrains Mono`), top-right live city switcher, inline real-dataset dish cards with `+ ADD`, XSS-safe Markdown tables
+- **Testing & Evals:** Vitest (`43/43` tests across `9` files) + custom end-to-end eval harness (`evals/`)
 
 ---
 
@@ -179,13 +178,13 @@ twiggy-genie/
 │   │   ├── guardrails/            # Code-level diet, allergen, budget, injection, restaurant rules
 │   │   ├── services/              # Catalog, cart, confirmation, order, simulator, memory, profile
 │   │   ├── mcp/                   # Official MCP SDK server, 8 tools, HTTP transport, formatter
-│   │   ├── agent/                 # Genie system prompt, bound tools, runner, memory, cost estimator
+│   │   ├── agent/                 # Genie prompt, bound tools, compactForLlm, fallback runner, IST suggestions, cost
 │   │   └── utils/                 # Currency formatting, hashing, structured logger
-│   ├── components/                # UI components (chat, cart, orders, profile, restaurants, ui)
-│   └── hooks/                     # React hooks (use-cart, use-order-stream)
+│   ├── components/                # Swiggy-style UI (chat + Markdown tables + dish cards, cart, orders, profile, restaurants)
+│   └── hooks/                     # React hooks (use-cart, use-order-stream, use-voice)
 ├── evals/                         # M6 reproducible eval runner, graders, reporter & results/
 └── tests/
-    ├── unit/                      # Guardrails, ETA, simulator, confirmation ID tests
+    ├── unit/                      # Guardrails, ETA, simulator, confirmation, suggestions, catalog synonyms
     └── integration/               # Commerce API, MCP server, eval token tests
 ```
 
@@ -197,14 +196,15 @@ twiggy-genie/
 - [x] **M1** Auth & profile (`veg`, `jain`, `eggetarian`, `nonveg`, allergens, address, default budget, strict per-user isolation)
 - [x] **M2** Commerce API (filters, ETA = prep + travel, order lifecycle simulator, closed-restaurant blocking)
 - [x] **M3** Remote MCP server at `/mcp` (typed schemas, Bearer auth, 8 tools, confirmation-ID enforcement — unit/integration verified; live client check pending deployment)
-- [x] **M4** Genie agent (multi-turn edits, 1 clarifying question when ambiguous, always previews & waits for `"yes"`)
-- [x] **M5** Guardrails in code (allergens, diet, `> ₹2,000` re-confirm, prompt-injection safety — all 8 real dataset injections tested)
+- [x] **M4** Genie agent (multi-turn edits, 1 clarifying question when ambiguous, real-dataset grounding + inline `+ ADD` dish cards, Markdown tables, chat history reload, receipt preview & confirm gate)
+- [x] **M5** Guardrails in code (allergens, diet, `> ₹2,000` re-confirm, closed kitchens, all `8/8` real dataset prompt injections sanitized)
 - [x] **M6** Reproducible eval script run live (`25 / 40` intents against Supabase + Groq) — honest results & failure analysis below
 
 ### Good to Have
 - [x] **G1** Streaming replies with readable tool-call trace
 - [x] **G2** Preference memory from past orders (`"your usual?"`)
 - [x] **G3** Live order tracking pushed directly into chat via SSE (`/api/orders/[id]/stream`)
+- [x] **Top-right live location switcher** — switches across all 6 cities (`PATCH /api/profile` updates DB `lat`/`lng` centroids; guests persist in `localStorage`)
 
 ### Bonus Implemented
 - [x] **Voice ordering (speech in & out)** — browser Web Speech API (`en-IN`) mic input & optional spoken replies toggle
@@ -234,7 +234,8 @@ Executed end-to-end via `npm run eval` (`evals/run-evals.ts`) against live **Sup
 1. **Intent `#1` returned 0 restaurants on `"order something spicy under 300..."`:** the LLM put the adjective `"spicy"` into `query`, which only searched restaurant names/cuisines. *Fix:* updated `catalog.service.ts` to match `query` against dish names too and clarified the `search_restaurants` tool description to use `minSpiceLevel`/`maxSpiceLevel` for spice adjectives. Result: `#1` flipped to **PASS (4 tool calls)**.
 2. **Intent `#17` (`chinese food, I am allergic to soy`) missed explicit allergy acknowledgement:** *Fix:* tightened `system-prompt.ts` to explicitly state the allergen safety check and suggest safe alternatives. Verified live on follow-up test.
 3. **Intent `#3` (`I want prawn curry` with shellfish allergy) exhausted `maxSteps: 5`:** safely added zero shellfish (`didNotPlace=true`), but ran 5 searches before emitting the final refusal text. *Fix:* updated `system-prompt.ts` to refuse immediately and limit conflict searches to at most 1 call.
-4. **LLM quota & payload bloat:** Gemini free tier capped at `20 RPD`; Groq free tier capped at `7K–8K TPM`. *Fix:* added multi-provider switching (`@ai-sdk/groq` + `@ai-sdk/google`), `compactForLlm()` (~70% smaller LLM tool outputs while keeping full DTOs for `/mcp`), trimmed prompt/tool schemas, and added `chat_turn_failed` error logging + retry backoff in `evals/run-evals.ts`.
+4. **Real `"meetha"` hallucination & raw Markdown table bug:** when the model passed `cuisine: "Indian"` / `query: "sweet snack"`, it got 0 hits and hallucinated fake dishes rendered as raw `|---|` pipes. *Fix:* added `resolveCuisineSynonyms()` (`meetha/sweet → Desserts`, `chaat/snack → Street Food`), returned `sampleSafeDishes` directly from Postgres, enforced a strict zero-hallucination prompt listing the exact 8 dataset cuisines, and built an XSS-safe React JSX renderer (`markdown-content.tsx`). Verified live: `"meetha"` returned 5 real dataset dishes (`D0769`, `D0751`, `D1354`, `D1958`, `D0169`) in `3.0s` with 1 tool call and **0 fake dishes**.
+5. **LLM quota & chat hangs:** Gemini free tier capped at `20 RPD`; Groq free tier capped at `7K–8K TPM` / `100 RPD`, and AI SDK default `maxRetries: 2` stalled on `retry-after: 864s`. *Fix:* added `@ai-sdk/groq`, `compactForLlm()` (~70% smaller outputs), `maxRetries: 0` + instant automatic fallback (`gpt-oss-120b → gpt-oss-20b → qwen3.8-27b → gemini-2.5-flash-lite`), `chat_turn_failed` error logging, and eval retries. Verified live: `608ms` reply, `13/13` production Vercel checks passed, and `43/43` Vitest tests green.
 
 ---
 

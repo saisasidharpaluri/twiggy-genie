@@ -205,8 +205,8 @@ Catalog descriptions are passed through a sanitizer (stripping injection markers
 ## 7. MCP Server Contract (`src/lib/mcp/`)
 
 - **Endpoint:** `/mcp` (rewritten in `next.config.ts` to `src/app/api/mcp/route.ts`)
-- **Transport:** Official MCP TypeScript SDK Streamable HTTP
-- **Auth:** `Authorization: Bearer <token>` resolved per request — never cached globally across users
+- **Transport:** Official MCP TypeScript SDK (`@modelcontextprotocol/sdk` v1.32.3) stateless `WebStandardStreamableHTTPServerTransport` (`enableJsonResponse: true`) with CORS headers for browser MCP Inspector
+- **Auth:** `Authorization: Bearer <token>` resolved per request — creates a fresh `McpServer` instance bound to that single user per request (never cached globally across users). Missing/invalid tokens return `401` with `WWW-Authenticate: Bearer realm="twiggy-genie-mcp"`.
 - **Tools:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
 - **Schemas:** Strict Zod input and output schemas defined once in `src/lib/schemas/mcp.ts`.
 
@@ -229,23 +229,42 @@ Genie uses the **exact same 8 tools** as external MCP clients and follows a clea
    - Always call `preview_order`, display the itemized summary (total, ETA, warnings), and wait for an explicit `"yes"`.
    - If `total_amount > ₹2,000`, request an **explicit second confirmation** mentioning the exact total.
 
-### Streaming & Observability (G1, G2, M6)
-- `POST /api/chat` streams assistant text alongside structured tool-call events (`tool_name`, `args`, `result_summary`, `duration_ms`) rendered in `ToolCallTrace`.
-- `src/lib/agent/memory.ts` pulls frequent past dishes from `orders` / `order_items` to power `"your usual?"` suggestions (G2).
+### Real-Dataset Grounding & Anti-Hallucination
+- `catalog.service.ts` exposes `resolveCuisineSynonyms()` mapping natural English/Hinglish terms (`meetha/sweet → Desserts`, `chaat/snack/chatpata → Street Food`, `Indian → North/South Indian`, etc.) **strictly** to the 8 real dataset cuisines, and matches `query` against dish names as well as restaurant names.
+- `search_restaurants` includes top 3 real `sampleSafeDishes` directly from PostgreSQL (zero dummy rows — verified `120/120` restaurants and `3,000/3,000` dishes against `twiggy_genie_dataset/`).
+- `system-prompt.ts` forbids citing any restaurant, dish, ID, price, or ETA not returned by a tool in the current session.
+
+### Streaming, Fallback & Observability (G1–G3, M6, Bonus)
+- `src/lib/agent/tools.ts` applies `compactForLlm()` (~70% smaller LLM-facing tool payloads while keeping full DTOs for `/mcp` & UI).
+- `src/lib/agent/runner.ts` streams NDJSON events (`meta`, `token`, `tool_call`, `tool_result`, `cart`, `preview`, `order`, `done`, `error`), caps `maxSteps: 5`, disables retry hangs (`maxRetries: 0`), and performs instant multi-model fallback: `openai/gpt-oss-120b → openai/gpt-oss-20b → qwen/qwen3.8-27b → gemini-2.5-flash-lite`.
+- `src/lib/agent/memory.ts` pulls frequent past dishes from `orders` / `order_items` for `"your usual?"` suggestions (G2).
+- `src/lib/agent/suggestions.ts` computes IST (`Asia/Kolkata`) meal windows (`breakfast`, `lunch`, `snacks`, `dinner`, `late_night`) for English + Hinglish quick prompts.
 - `src/lib/agent/cost.ts` records prompt/completion tokens and estimated per-turn cost into `messages.usage` for the M6 eval report.
+
+### Frontend Architecture (`src/app/`, `src/components/`, `src/hooks/`)
+- **Live Location Switcher (`navbar.tsx`):** top-right dropdown switching across all 6 dataset cities (`PATCH /api/profile` updates DB `lat`/`lng` centroids for signed-in users; `localStorage` for guests) and broadcasting `twiggy:city-changed`.
+- **Swiggy-Style Genie Chat (`chat-panel.tsx`, `message-bubble.tsx`):** extracts real dishes from MCP tool outputs into horizontal cards with working `+ ADD` buttons calling `POST /api/cart/items`, embeds the live SSE `OrderCard` directly in chat (G3), and reloads the latest conversation on refresh.
+- **XSS-Safe Markdown Renderer (`markdown-content.tsx`):** pure React JSX parser (zero `dangerouslySetInnerHTML`) rendering GFM tables, headings, bold/italic, inline code IDs, and lists.
+- **Voice Ordering (`hooks/use-voice.ts`):** browser-native Web Speech API (`en-IN`) mic input & optional spoken replies toggle (zero paid API keys).
 
 ---
 
 ## 9. Evaluation & Testing Strategy
 
-### Automated Unit & Integration Tests (`tests/`)
-- `tests/unit/guardrails.test.ts` — diet matrix (`jain`, `veg`, `eggetarian`, `nonveg`), allergen blocking, `> ₹2,000` gate, all 3 injection templates.
-- `tests/unit/eta.test.ts` — Haversine accuracy, city centroids, prep-time max aggregation.
-- `tests/unit/simulator.test.ts` — timestamp state transitions, cancellation cutoff at `OUT_FOR_DELIVERY`.
-- `tests/unit/confirmation.test.ts` — TTL expiration, single-use replay prevention, cart-hash mismatch detection, cross-user rejection.
-- `tests/integration/commerce-api.test.ts` — filters, closed-restaurant blocking, auth isolation.
-- `tests/integration/mcp-server.test.ts` — full 8-tool lifecycle over Streamable HTTP with Bearer auth.
-- `tests/integration/eval-token.test.ts` — `POST /api/eval/token` schema and fresh-user isolation.
+### Automated Unit & Integration Tests (`tests/` — `9` files, `43/43` passing)
+- `tests/unit/guardrails.test.ts` — diet matrix (`jain`, `veg`, `eggetarian`, `nonveg`), allergen blocking, `> ₹2,000` gate, all 8 real injected restaurant descriptions.
+- `tests/unit/eta.test.ts` — Haversine accuracy, city centroids, prep-time max aggregation, overnight open-hours wrap-around.
+- `tests/unit/simulator.test.ts` — timestamp state transitions, speed multiplier, cancellation cutoff at `OUT_FOR_DELIVERY`.
+- `tests/unit/confirmation.test.ts` — currency totals/GST/free delivery, canonical cart hash determinism & mutation detection, opaque token hashing.
+- `tests/unit/suggestions.test.ts` — IST meal-time slots, UTC→IST conversion, English/Hinglish chips, system prompt injection.
+- `tests/unit/catalog-synonyms.test.ts` — Hinglish/English cuisine synonym mapping strictly to real dataset cuisines.
+- `tests/integration/commerce-api.test.ts` — health probe, `401` auth gates, structured `422`/`409` guardrail errors, UUID validation.
+- `tests/integration/mcp-server.test.ts` — `401` + `WWW-Authenticate`, all 8 exact tools in `tools/list`, untrusted framing, `isError` guardrail surface.
+- `tests/integration/eval-token.test.ts` — `POST /api/eval/token` schema, all 4 diets, and validation errors.
+
+### Live Deployment Verification
+- **Production URL:** `https://twiggy-genie-flame-nu.vercel.app/` (Supabase PostgreSQL 17.12 + Groq multi-model fallback)
+- **Live E2E Check:** `13/13` checks passed (`GET /`, `/api/health`, unauth `/mcp` `401`, `/api/eval/token`, `tools/list` 8 tools, `R007` injection stripped, `R001` menu, `DIET_VIOLATION`, `RESTAURANT_CLOSED`, `CONFIRMATION_INVALID`, `preview_order → place_order → cancel_order`, streaming `/api/chat`).
 
 ### End-to-End Agent Eval Harness (`evals/`)
 - `evals/run-evals.ts` executes `≥ 25` (configurable up to all `40`) intents from `twiggy_genie_dataset/intents.json` by provisioning a fresh eval user per intent via `POST /api/eval/token`.
