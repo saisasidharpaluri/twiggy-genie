@@ -50,6 +50,14 @@ function compactForLlm(name: string, data: Record<string, unknown>) {
           open: r.isOpen,
           eta: r.estimatedEtaMinutes,
           matches: r.matchingDishCount,
+          dishes: Array.isArray(r.sampleSafeDishes)
+            ? (r.sampleSafeDishes as Array<Record<string, unknown>>).map((d) => ({
+                id: d.id,
+                name: d.name,
+                price: d.price,
+                spice: d.spiceLevel,
+              }))
+            : undefined,
           ...(r.untrustedContentSanitized ? { sanitized: true } : {}),
         })),
     };
@@ -123,7 +131,7 @@ export function createGenieTools(
   return {
     search_restaurants: tool({
       description:
-        "Search restaurants by city/cuisine/maxPrice/spice/maxEtaMinutes/openOnly (query=name/dish only). Respects user diet & allergens.",
+        "Search real catalog restaurants & sample safe dishes. Valid cuisines ONLY: Biryani|Chinese|Desserts|Healthy|North Indian|Seafood|South Indian|Street Food. (meetha/sweet→Desserts, chaat/snack→Street Food).",
       parameters: searchRestaurantsInputSchema,
       execute: async (args) =>
         tracedExecute("search_restaurants", args, () =>

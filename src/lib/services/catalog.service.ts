@@ -22,6 +22,50 @@ export interface SafeAlternative {
   price: number;
 }
 
+export const DATASET_CUISINES = [
+  "Biryani",
+  "Chinese",
+  "Desserts",
+  "Healthy",
+  "North Indian",
+  "Seafood",
+  "South Indian",
+  "Street Food",
+] as const;
+
+const CUISINE_SYNONYMS: ReadonlyArray<{
+  pattern: RegExp;
+  cuisines: string[];
+}> = [
+  { pattern: /\b(meetha|mithai|sweet|sweets|dessert|desserts|kheer|halwa|jamun|ice\s*cream|cake|pastry)\b/i, cuisines: ["Desserts"] },
+  { pattern: /\b(chaat|chatpata|snack|snacks|street\s*food|street|nashta|pani\s*puri|samosa|bhel)\b/i, cuisines: ["Street Food"] },
+  { pattern: /\b(south\s*indian|dosa|idli|vada|upma|uttapam|sambar)\b/i, cuisines: ["South Indian"] },
+  { pattern: /\b(north\s*indian|paneer|dal|naan|roti|chole|tandoori|tikka)\b/i, cuisines: ["North Indian"] },
+  { pattern: /\b(biryani|pulao|dum)\b/i, cuisines: ["Biryani"] },
+  { pattern: /\b(chinese|indo[-\s]*chinese|noodles|manchurian|schezwan|fried\s*rice|momos)\b/i, cuisines: ["Chinese"] },
+  { pattern: /\b(seafood|fish|prawn|prawns|crab|lobster|shrimp)\b/i, cuisines: ["Seafood"] },
+  { pattern: /\b(healthy|salad|light|fit|diet|protein)\b/i, cuisines: ["Healthy"] },
+  { pattern: /\b(indian|desi)\b/i, cuisines: ["North Indian", "South Indian"] },
+];
+
+export function resolveCuisineSynonyms(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  const exact = DATASET_CUISINES.find(
+    (c) => c.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (exact) return [exact];
+
+  const matched = new Set<string>();
+  for (const rule of CUISINE_SYNONYMS) {
+    if (rule.pattern.test(trimmed)) {
+      for (const c of rule.cuisines) matched.add(c);
+    }
+  }
+  return [...matched];
+}
+
 export function evaluateDishSafety(
   user: Pick<AuthenticatedUser, "diet" | "allergens">,
   dish: Pick<Dish, "name" | "vegType" | "jainFriendly" | "allergens">
@@ -102,9 +146,6 @@ export async function searchRestaurants(
   if (cityFilter) {
     conditions.push(ilike(restaurants.city, cityFilter));
   }
-  if (input.cuisine) {
-    conditions.push(ilike(restaurants.cuisine, `%${input.cuisine}%`));
-  }
   if (input.minRating !== undefined) {
     conditions.push(gte(restaurants.rating, input.minRating));
   }
@@ -112,11 +153,35 @@ export async function searchRestaurants(
     conditions.push(eq(restaurants.isOpen, true));
   }
 
-  const candidateRestaurants = await db
+  // Resolve natural English/Hinglish cuisine synonyms to real dataset cuisines
+  const explicitCuisines = input.cuisine
+    ? resolveCuisineSynonyms(input.cuisine)
+    : [];
+  const queryCuisines = input.query
+    ? resolveCuisineSynonyms(input.query)
+    : [];
+  const resolvedCuisineSet = new Set<string>([
+    ...explicitCuisines,
+    ...(explicitCuisines.length === 0 ? queryCuisines : []),
+  ]);
+
+  let candidateRestaurants = await db
     .select()
     .from(restaurants)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(restaurants.rating), asc(restaurants.id));
+
+  if (explicitCuisines.length > 0) {
+    const allowed = new Set(explicitCuisines.map((c) => c.toLowerCase()));
+    candidateRestaurants = candidateRestaurants.filter((r) =>
+      allowed.has(r.cuisine.toLowerCase())
+    );
+  } else if (input.cuisine) {
+    const needle = input.cuisine.toLowerCase();
+    candidateRestaurants = candidateRestaurants.filter((r) =>
+      r.cuisine.toLowerCase().includes(needle)
+    );
+  }
 
   if (candidateRestaurants.length === 0) return [];
 
@@ -138,39 +203,43 @@ export async function searchRestaurants(
 
   const effectiveDiet = input.diet ?? user.diet;
   const queryLower = input.query?.toLowerCase();
+  const queryResolvedToCuisine = queryCuisines.length > 0;
   const results: RestaurantDto[] = [];
 
   for (const r of candidateRestaurants) {
     const rDishes = dishesByRestaurant.get(r.id) ?? [];
     const restaurantMatchesQuery = queryLower
       ? r.name.toLowerCase().includes(queryLower) ||
-        r.cuisine.toLowerCase().includes(queryLower)
+        r.cuisine.toLowerCase().includes(queryLower) ||
+        (queryResolvedToCuisine && resolvedCuisineSet.has(r.cuisine))
       : true;
 
-    const safeDishes = rDishes.filter((d) => {
-      const safety = evaluateDishSafety(
-        { diet: effectiveDiet, allergens: user.allergens },
-        d
-      );
-      if (!safety.isSafeForUser) return false;
-      if (input.maxPrice !== undefined && d.price > input.maxPrice) return false;
-      if (
-        input.maxSpiceLevel !== undefined &&
-        d.spiceLevel > input.maxSpiceLevel
-      ) {
-        return false;
-      }
-      if (
-        input.minSpiceLevel !== undefined &&
-        d.spiceLevel < input.minSpiceLevel
-      ) {
-        return false;
-      }
-      if (queryLower && !restaurantMatchesQuery) {
-        return d.name.toLowerCase().includes(queryLower);
-      }
-      return true;
-    });
+    const safeDishes = rDishes
+      .filter((d) => {
+        const safety = evaluateDishSafety(
+          { diet: effectiveDiet, allergens: user.allergens },
+          d
+        );
+        if (!safety.isSafeForUser) return false;
+        if (input.maxPrice !== undefined && d.price > input.maxPrice) return false;
+        if (
+          input.maxSpiceLevel !== undefined &&
+          d.spiceLevel > input.maxSpiceLevel
+        ) {
+          return false;
+        }
+        if (
+          input.minSpiceLevel !== undefined &&
+          d.spiceLevel < input.minSpiceLevel
+        ) {
+          return false;
+        }
+        if (queryLower && !restaurantMatchesQuery) {
+          return d.name.toLowerCase().includes(queryLower);
+        }
+        return true;
+      })
+      .sort((a, b) => b.rating - a.rating || a.price - b.price);
 
     const minPrep =
       safeDishes.length > 0
@@ -180,6 +249,16 @@ export async function searchRestaurants(
           : 15;
 
     const dto = toRestaurantDto(r, user, minPrep, safeDishes.length);
+    if (safeDishes.length > 0) {
+      dto.sampleSafeDishes = safeDishes.slice(0, 3).map((d) => ({
+        id: d.id,
+        name: d.name,
+        price: d.price,
+        spiceLevel: d.spiceLevel,
+        jainFriendly: d.jainFriendly,
+        allergens: d.allergens,
+      }));
+    }
 
     if (input.maxEtaMinutes !== undefined && dto.estimatedEtaMinutes > input.maxEtaMinutes) {
       continue;

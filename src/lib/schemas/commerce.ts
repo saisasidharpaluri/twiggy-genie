@@ -46,6 +46,18 @@ export const restaurantDtoSchema = z.object({
   distanceKm: z.number(),
   estimatedEtaMinutes: z.number().int(),
   matchingDishCount: z.number().int().optional(),
+  sampleSafeDishes: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        price: z.number().int(),
+        spiceLevel: z.number().int(),
+        jainFriendly: z.boolean(),
+        allergens: z.array(z.string()),
+      })
+    )
+    .optional(),
   untrustedContentSanitized: z.boolean().optional(),
 });
 export type RestaurantDto = z.infer<typeof restaurantDtoSchema>;
