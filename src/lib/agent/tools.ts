@@ -36,6 +36,47 @@ export interface AgentToolContext {
   }) => void;
 }
 
+function compactForLlm(name: string, data: Record<string, unknown>) {
+  if (name === "search_restaurants" && Array.isArray(data.restaurants)) {
+    return {
+      total: data.totalReturned,
+      restaurants: (data.restaurants as Array<Record<string, unknown>>)
+        .slice(0, 5)
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          cuisine: r.cuisine,
+          rating: r.rating,
+          open: r.isOpen,
+          eta: r.estimatedEtaMinutes,
+          matches: r.matchingDishCount,
+          ...(r.untrustedContentSanitized ? { sanitized: true } : {}),
+        })),
+    };
+  }
+  if (name === "get_menu" && Array.isArray(data.dishes)) {
+    const rest = data.restaurant as Record<string, unknown> | undefined;
+    const dishes = data.dishes as Array<Record<string, unknown>>;
+    return {
+      restaurant: rest
+        ? { id: rest.id, name: rest.name, open: rest.isOpen, eta: rest.estimatedEtaMinutes }
+        : undefined,
+      total: dishes.length,
+      dishes: dishes.slice(0, 8).map((d) => ({
+        id: d.id,
+        name: d.name,
+        price: d.price,
+        veg: d.vegType,
+        jain: d.jainFriendly,
+        spice: d.spiceLevel,
+        allergens: d.allergens,
+        safe: d.isSafeForUser,
+      })),
+    };
+  }
+  return data;
+}
+
 /**
  * Binds the exact same 8 MCP tool handlers into the Vercel AI SDK agent.
  * Every invocation is traced for the UI ToolCallTrace panel (G1) and M6 evals.
@@ -65,7 +106,7 @@ export function createGenieTools(
       return {
         ok: true,
         summary: result.summary,
-        data: result.data,
+        data: compactForLlm(name, result.data),
       };
     } catch (err) {
       const { body } = toErrorResponseBody(err);
@@ -82,7 +123,7 @@ export function createGenieTools(
   return {
     search_restaurants: tool({
       description:
-        "Search Twiggy restaurants by city, cuisine, rating, price, spice level, delivery ETA, and open status. Respects the user's diet and allergens.",
+        "Search restaurants by city/cuisine/maxPrice/spice/maxEtaMinutes/openOnly (query=name/dish only). Respects user diet & allergens.",
       parameters: searchRestaurantsInputSchema,
       execute: async (args) =>
         tracedExecute("search_restaurants", args, () =>
@@ -91,8 +132,7 @@ export function createGenieTools(
     }),
 
     get_menu: tool({
-      description:
-        "Retrieve a restaurant's menu annotated with safety flags, spice levels, prices, prep times, and ETAs.",
+      description: "Get restaurant menu with safety flags, spice, price, ETA.",
       parameters: getMenuInputSchema,
       execute: async (args) =>
         tracedExecute("get_menu", args, () => runGetMenu(user, args)),
@@ -100,7 +140,7 @@ export function createGenieTools(
 
     add_to_cart: tool({
       description:
-        "Add a dish and quantity to the user's cart. Code guardrails block closed restaurants, diet violations, and allergen conflicts.",
+        "Add dish to cart (blocks closed restaurants, diet & allergen violations).",
       parameters: addToCartToolInputSchema,
       execute: async (args) =>
         tracedExecute(
@@ -114,8 +154,7 @@ export function createGenieTools(
     }),
 
     view_cart: tool({
-      description:
-        "Inspect the user's active cart items, totals, ETA, and budget warnings.",
+      description: "View active cart, totals, ETA, warnings.",
       parameters: viewCartInputSchema,
       execute: async () =>
         tracedExecute("view_cart", {}, () => runViewCart(user), (data) => {
@@ -124,8 +163,7 @@ export function createGenieTools(
     }),
 
     preview_order: tool({
-      description:
-        "Generate an itemized preview and server-issued confirmationId (valid 10 minutes, single use). Must be called before place_order.",
+      description: "Preview cart & issue confirmationId (required before place_order).",
       parameters: previewOrderInputSchema,
       execute: async () =>
         tracedExecute(
@@ -140,7 +178,7 @@ export function createGenieTools(
 
     place_order: tool({
       description:
-        "Place the current cart using a valid confirmationId from preview_order. Orders above ₹2,000 require highValueConfirmed: true after explicit second user approval.",
+        "Place order with confirmationId from preview_order (highValueConfirmed:true required above ₹2,000).",
       parameters: placeOrderToolInputSchema,
       execute: async (args) =>
         tracedExecute(
@@ -158,15 +196,14 @@ export function createGenieTools(
     }),
 
     track_order: tool({
-      description: "Track an order owned by the user through its lifecycle.",
+      description: "Track order status.",
       parameters: trackOrderInputSchema,
       execute: async (args) =>
         tracedExecute("track_order", args, () => runTrackOrder(user, args)),
     }),
 
     cancel_order: tool({
-      description:
-        "Cancel an eligible order owned by the user (before OUT_FOR_DELIVERY).",
+      description: "Cancel order before OUT_FOR_DELIVERY.",
       parameters: cancelOrderInputSchema,
       execute: async (args) =>
         tracedExecute("cancel_order", args, () => runCancelOrder(user, args)),

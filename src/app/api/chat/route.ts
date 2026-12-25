@@ -6,6 +6,7 @@ import { requireAuth } from "@/lib/auth/middleware";
 import { db } from "@/lib/db";
 import { conversations, messages } from "@/lib/db/schema";
 import { toErrorResponseBody } from "@/lib/schemas/errors";
+import { logger } from "@/lib/utils/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -128,6 +129,10 @@ export async function POST(request: Request) {
           .set({ updatedAt: new Date() })
           .where(eq(conversations.id, activeConversationId));
       } catch (err) {
+        logger.error("chat_turn_failed", {
+          conversationId: activeConversationId,
+          message: err instanceof Error ? err.message : String(err),
+        });
         const { body } = toErrorResponseBody(err);
         emit({ type: "error", message: body.error.message });
       } finally {

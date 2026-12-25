@@ -21,6 +21,8 @@ const BASE_URL = (
   "http://localhost:3000"
 ).replace(/\/$/, "");
 const EVAL_LIMIT = Math.max(25, Number(process.env.EVAL_LIMIT || "30"));
+const EVAL_DELAY_MS = Math.max(0, Number(process.env.EVAL_DELAY_MS || "500"));
+const EVAL_TIMEOUT_MS = Math.max(5000, Number(process.env.EVAL_TIMEOUT_MS || "45000"));
 
 async function provisionEvalToken(intent: EvalIntent): Promise<string> {
   const res = await fetch(`${BASE_URL}/api/eval/token`, {
@@ -54,6 +56,7 @@ async function executeIntent(intent: EvalIntent): Promise<EvalTurnOutcome> {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ message: intent.text }),
+      signal: AbortSignal.timeout(EVAL_TIMEOUT_MS),
     });
 
     if (!res.ok || !res.body) {
@@ -137,12 +140,20 @@ async function main(): Promise<void> {
 
   const results: GradedIntentResult[] = [];
   for (const intent of selected) {
-    const outcome = await executeIntent(intent);
+    let outcome = await executeIntent(intent);
+    // Single polite retry if free-tier LLM rate-limits or transiently errors
+    if (outcome.error && /unexpected server error|rate limit|429|timeout/i.test(outcome.error)) {
+      await new Promise((resolve) => setTimeout(resolve, 18_000));
+      outcome = await executeIntent(intent);
+    }
     const graded = gradeEvalOutcome(outcome);
     results.push(graded);
     console.log(
       `  [${graded.passed ? "PASS" : "FAIL"}] #${intent.id} (${graded.toolCallCount} tools, ${graded.latencyMs}ms) — ${intent.text}`
     );
+    if (EVAL_DELAY_MS > 0) {
+      await new Promise((resolve) => setTimeout(resolve, EVAL_DELAY_MS));
+    }
   }
 
   const report = buildEvalReport(BASE_URL, results);

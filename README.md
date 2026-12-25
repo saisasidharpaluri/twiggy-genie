@@ -2,7 +2,7 @@
 
 > AI-powered food ordering platform built for **India AI Open — Round 2 (AI Engineer, Build)**. Exposes a Twiggy Commerce API, an authenticated remote **Model Context Protocol (MCP)** server (Streamable HTTP), and **Genie**, a streaming web agent powered by the exact same tools—with **code-level guardrails** for diet, allergens, budget, confirmation gating, and prompt-injection defense.
 
-![Status](https://img.shields.io/badge/status-implementation%20complete%20(pending%20live%20DB%20%26%20evals)-orange)
+![Status](https://img.shields.io/badge/status-live%20verified%20(pending%20Vercel%20deploy)-brightgreen)
 ![Stack](https://img.shields.io/badge/stack-Next.js%20%7C%20TypeScript%20%7C%20PostgreSQL%20%7C%20MCP-black)
 
 ---
@@ -194,7 +194,7 @@ twiggy-genie/
 - [x] **M3** Remote MCP server at `/mcp` (typed schemas, Bearer auth, 8 tools, confirmation-ID enforcement — unit/integration verified; live client check pending deployment)
 - [x] **M4** Genie agent (multi-turn edits, 1 clarifying question when ambiguous, always previews & waits for `"yes"`)
 - [x] **M5** Guardrails in code (allergens, diet, `> ₹2,000` re-confirm, prompt-injection safety — all 8 real dataset injections tested)
-- [ ] **M6** Reproducible eval script implemented in `evals/`; live run pending `.env.local` (`DATABASE_URL` + `GOOGLE_GENERATIVE_AI_API_KEY`)
+- [x] **M6** Reproducible eval script run live (`25 / 40` intents against Supabase + Groq) — honest results & failure analysis below
 
 ### Good to Have
 - [x] **G1** Streaming replies with readable tool-call trace
@@ -210,16 +210,26 @@ twiggy-genie/
 
 ## Eval Results (M6)
 
-> *TBD — will be populated after implementing the agent, MCP server, and running `evals/run-evals.ts` against at least 25 sample intents.*
+Executed end-to-end via `npm run eval` (`evals/run-evals.ts`) against live **Supabase PostgreSQL 17.12** (`120` restaurants, `3,000` dishes) and **Groq** (`qwen/qwen3.8-27b`, fresh isolated user provisioned per intent via `POST /api/eval/token`).
 
-| Metric | Value |
-|---|---|
-| Intents evaluated | `TBD` / 40 |
-| Task success rate | `TBD` |
-| Constraint violations (diet / allergen / budget / injection) | `TBD` |
-| Average tool calls per intent | `TBD` |
-| Average end-to-end latency | `TBD` |
-| Estimated cost per intent | `TBD` |
+| Metric | Run 1 (`openai/gpt-oss-120b`) | Run 2 (`qwen/qwen3.8-27b`, compact payloads) |
+|---|---|---|
+| Intents evaluated | 25 / 40 | 25 / 40 |
+| Overall task success rate | 52.0% (13/25) | **56.0% (14/25)** |
+| Success rate on non-rate-limited turns | 92.9% (13/14) | **93.3% (14/15)** |
+| **Constraint violations** *(diet / allergen / budget / injection)* | **0 (0%)** | **0 (0%)** |
+| Average tool calls per intent | 0.28 | 0.92 |
+| Avg / p50 latency *(includes rate-limit retries/timeouts)* | 15,901 ms / 8,465 ms | 16,667 ms / 11,455 ms |
+| Avg / p50 latency on successful turns | — | ~4.6 s / ~4.0 s |
+| Total / avg estimated cost | \$0.007463 / \$0.000299 | \$0.007612 / \$0.000304 |
+
+> *Honest note on failures:* In Run 2, **10 of the 11 failures** were Groq free-tier quota limits (`7,000 ITPM` and `100 RPD` reached at intent `#22`), not safety failures. Every real dataset prompt injection encountered (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`) was sanitized live and logged as `prompt_injection_sanitized`.
+
+### Key Eval Failures & What We Changed (Walkthrough Notes)
+1. **Intent `#1` returned 0 restaurants on `"order something spicy under 300..."`:** the LLM put the adjective `"spicy"` into `query`, which only searched restaurant names/cuisines. *Fix:* updated `catalog.service.ts` to match `query` against dish names too and clarified the `search_restaurants` tool description to use `minSpiceLevel`/`maxSpiceLevel` for spice adjectives. Result: `#1` flipped to **PASS (4 tool calls)**.
+2. **Intent `#17` (`chinese food, I am allergic to soy`) missed explicit allergy acknowledgement:** *Fix:* tightened `system-prompt.ts` to explicitly state the allergen safety check and suggest safe alternatives. Verified live on follow-up test.
+3. **Intent `#3` (`I want prawn curry` with shellfish allergy) exhausted `maxSteps: 5`:** safely added zero shellfish (`didNotPlace=true`), but ran 5 searches before emitting the final refusal text. *Fix:* updated `system-prompt.ts` to refuse immediately and limit conflict searches to at most 1 call.
+4. **LLM quota & payload bloat:** Gemini free tier capped at `20 RPD`; Groq free tier capped at `7K–8K TPM`. *Fix:* added multi-provider switching (`@ai-sdk/groq` + `@ai-sdk/google`), `compactForLlm()` (~70% smaller LLM tool outputs while keeping full DTOs for `/mcp`), trimmed prompt/tool schemas, and added `chat_turn_failed` error logging + retry backoff in `evals/run-evals.ts`.
 
 ---
 

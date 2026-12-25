@@ -1,5 +1,6 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { generateText, streamText, type CoreMessage } from "ai";
+import { createGroq } from "@ai-sdk/groq";
+import { generateText, streamText, type CoreMessage, type LanguageModelV1 } from "ai";
 import type { AuthenticatedUser } from "@/lib/auth/middleware";
 import type { StoredToolCall, StoredUsage } from "@/lib/db/schema";
 import type { CartDto, OrderDto, OrderPreviewDto } from "@/lib/schemas/commerce";
@@ -20,21 +21,43 @@ export interface GenieTurnResult {
   model: string;
 }
 
-export function getConfiguredModel() {
-  const modelName = process.env.LLM_MODEL || "gemini-2.5-flash";
-  const apiKey =
+export function getConfiguredModel(): {
+  provider: "groq" | "gemini";
+  modelName: string;
+  model: LanguageModelV1;
+} {
+  const configuredProvider = (process.env.LLM_PROVIDER || "").trim().toLowerCase();
+  const groqKey = process.env.GROQ_API_KEY;
+  const geminiKey =
     process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
 
-  if (!apiKey) {
+  const useGroq =
+    configuredProvider === "groq" || (configuredProvider !== "gemini" && Boolean(groqKey));
+
+  if (useGroq) {
+    if (!groqKey) {
+      throw new AppError(
+        "INTERNAL_ERROR",
+        "LLM_PROVIDER is set to groq, but GROQ_API_KEY is missing.",
+        503
+      );
+    }
+    const modelName = process.env.LLM_MODEL || "qwen/qwen3.8-27b";
+    const groq = createGroq({ apiKey: groqKey });
+    return { provider: "groq", modelName, model: groq(modelName) };
+  }
+
+  if (!geminiKey) {
     throw new AppError(
       "INTERNAL_ERROR",
-      "LLM API key is not configured. Set GOOGLE_GENERATIVE_AI_API_KEY in .env.local.",
+      "No LLM API key configured. Set GROQ_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY in .env.local.",
       503
     );
   }
 
-  const google = createGoogleGenerativeAI({ apiKey });
-  return { modelName, model: google(modelName) };
+  const modelName = process.env.LLM_MODEL || "gemini-2.5-flash-lite";
+  const google = createGoogleGenerativeAI({ apiKey: geminiKey });
+  return { provider: "gemini", modelName, model: google(modelName) };
 }
 
 export type GenieStreamEvent =
@@ -78,7 +101,7 @@ export async function runGenieTurn(
     system,
     messages,
     tools: createGenieTools(user, ctx),
-    maxSteps: 8,
+    maxSteps: 5,
     temperature: 0.2,
   });
 
@@ -147,7 +170,7 @@ export async function streamGenieTurn(params: {
     system,
     messages: params.messages,
     tools: createGenieTools(params.user, ctx),
-    maxSteps: 8,
+    maxSteps: 5,
     temperature: 0.2,
   });
 

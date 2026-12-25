@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, lte } from "drizzle-orm";
 import type { AuthenticatedUser } from "@/lib/auth/middleware";
 import { db } from "@/lib/db";
 import { dishes, restaurants, type Dish, type Restaurant } from "@/lib/db/schema";
@@ -105,12 +105,6 @@ export async function searchRestaurants(
   if (input.cuisine) {
     conditions.push(ilike(restaurants.cuisine, `%${input.cuisine}%`));
   }
-  if (input.query) {
-    const q = `%${input.query}%`;
-    conditions.push(
-      or(ilike(restaurants.name, q), ilike(restaurants.cuisine, q))
-    );
-  }
   if (input.minRating !== undefined) {
     conditions.push(gte(restaurants.rating, input.minRating));
   }
@@ -143,10 +137,16 @@ export async function searchRestaurants(
   }
 
   const effectiveDiet = input.diet ?? user.diet;
+  const queryLower = input.query?.toLowerCase();
   const results: RestaurantDto[] = [];
 
   for (const r of candidateRestaurants) {
     const rDishes = dishesByRestaurant.get(r.id) ?? [];
+    const restaurantMatchesQuery = queryLower
+      ? r.name.toLowerCase().includes(queryLower) ||
+        r.cuisine.toLowerCase().includes(queryLower)
+      : true;
+
     const safeDishes = rDishes.filter((d) => {
       const safety = evaluateDishSafety(
         { diet: effectiveDiet, allergens: user.allergens },
@@ -165,6 +165,9 @@ export async function searchRestaurants(
         d.spiceLevel < input.minSpiceLevel
       ) {
         return false;
+      }
+      if (queryLower && !restaurantMatchesQuery) {
+        return d.name.toLowerCase().includes(queryLower);
       }
       return true;
     });
@@ -185,8 +188,7 @@ export async function searchRestaurants(
     if (needsDishFiltering && safeDishes.length === 0) {
       // Allow explicit restaurant name match even if dish filters narrowed to 0
       const matchesName =
-        input.query &&
-        r.name.toLowerCase().includes(input.query.toLowerCase());
+        queryLower !== undefined && r.name.toLowerCase().includes(queryLower);
       if (!matchesName) continue;
     }
 

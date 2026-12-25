@@ -64,8 +64,8 @@ describe("time-of-day suggestions", () => {
       new Date("2026-12-23T14:30:00Z") // 20:00 IST dinner
     );
 
-    expect(prompt).toContain("dinner (19:00–22:59)");
-    expect(prompt).toContain("HINGLISH");
+    expect(prompt).toContain("meal=dinner");
+    expect(prompt).toContain("Hinglish");
     expect(prompt).toContain("peanut");
     expect(prompt).toContain("₹2,000");
   });
