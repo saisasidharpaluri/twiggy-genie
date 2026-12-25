@@ -9,9 +9,9 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen flex flex-col bg-zinc-50">
+    <div className="min-h-screen flex flex-col">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {children}
       </main>
     </div>

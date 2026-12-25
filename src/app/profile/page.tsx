@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { Button } from "@/components/ui/button";
@@ -25,22 +26,27 @@ export default function ProfilePage() {
 
   return (
     <AppShell user={user}>
-      <div className="mx-auto max-w-2xl space-y-4">
-        <div>
-          <h1 className="text-xl font-semibold text-zinc-900">
-            Dietary & Delivery Profile
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#E8501A]">
+            <ShieldCheck className="h-3.5 w-3.5" /> Safety vault
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-[#1C1612]">
+            Dietary &amp; Delivery Profile
           </h1>
-          <p className="text-sm text-zinc-500">
-            Changes take effect immediately across both Genie chat and the MCP server.
+          <p className="text-xs text-[#6E6257] sm:text-sm">
+            Every update applies instantly across Genie chat, REST API, and the remote MCP server.
           </p>
         </div>
 
         {loading ? (
-          <Card className="p-6 text-sm text-zinc-500">Loading profile…</Card>
+          <Card className="p-8 text-center text-sm text-[#7A6D60]">
+            Loading profile…
+          </Card>
         ) : !user ? (
-          <Card className="p-6 text-center space-y-3">
-            <p className="text-sm text-zinc-600">
-              Sign in to manage your dietary preferences and allergens.
+          <Card className="p-10 text-center space-y-3">
+            <p className="text-sm font-bold text-[#1C1612]">
+              Sign in to manage your dietary guardrails
             </p>
             <Link href="/login">
               <Button>Log in</Button>

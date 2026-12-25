@@ -45,25 +45,36 @@ export default function HomePage() {
 
   return (
     <AppShell user={user}>
-      <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-        <ChatPanel
-          isAuthenticated={Boolean(user)}
-          onCartUpdate={(updated) => setCart(updated)}
-          externalPreview={preview}
-          onClearExternalPreview={() => setPreview(null)}
-        />
-        <div className="lg:h-[calc(100vh-8rem)]">
-          <CartPanel
-            cart={cart}
-            loading={loading}
-            error={error}
-            previewLoading={previewLoading}
-            onChangeQty={updateItemQty}
-            onClear={clear}
-            onPreviewOrder={handlePreviewOrder}
+      {user ? (
+        <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+          <ChatPanel
+            isAuthenticated
+            onCartUpdate={(updated) => setCart(updated)}
+            externalPreview={preview}
+            onClearExternalPreview={() => setPreview(null)}
+          />
+          <div className="lg:h-[calc(100vh-8.5rem)] lg:min-h-[540px]">
+            <CartPanel
+              cart={cart}
+              loading={loading}
+              error={error}
+              previewLoading={previewLoading}
+              onChangeQty={updateItemQty}
+              onClear={clear}
+              onPreviewOrder={handlePreviewOrder}
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="mx-auto max-w-5xl">
+          <ChatPanel
+            isAuthenticated={false}
+            onCartUpdate={(updated) => setCart(updated)}
+            externalPreview={null}
+            onClearExternalPreview={() => {}}
           />
         </div>
-      </div>
+      )}
     </AppShell>
   );
 }

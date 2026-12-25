@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Clock, MapPin, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Clock, Lock, MapPin, ShieldCheck } from "lucide-react";
 import type { OrderPreviewDto } from "@/lib/schemas/commerce";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 
 export function ConfirmationCard({
   preview,
@@ -18,96 +17,140 @@ export function ConfirmationCard({
   onDismiss: () => void;
 }) {
   const [secondConfirmChecked, setSecondConfirmChecked] = useState(false);
-
   const canSubmit =
     !preview.requiresHighValueReconfirm || secondConfirmChecked;
 
   return (
-    <Card className="border-orange-200 bg-orange-50/40 p-4 space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900">
-            <ShieldCheck className="h-4 w-4 text-orange-600" />
-            Order Preview — Confirm Before Placing
+    <div className="animate-fade-in-up overflow-hidden rounded-2xl border border-[#DFD5C7] bg-white shadow-[0_14px_38px_-18px_rgba(28,22,18,0.28)]">
+      {/* Dark receipt header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1C1612] px-4 py-3 text-[#FAF7F2]">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E8501A] text-white">
+            <ShieldCheck className="h-4 w-4" />
+          </span>
+          <div>
+            <div className="text-xs font-bold tracking-[-0.01em]">
+              Confirm Order Preview
+            </div>
+            <div className="text-[11px] text-[#CFC4B5]">
+              {preview.restaurantName}
+            </div>
           </div>
-          <p className="text-xs text-zinc-600">{preview.restaurantName}</p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-zinc-700 border border-zinc-200">
-          <Clock className="h-3 w-3" /> ~{preview.etaMinutes} min
-        </span>
-      </div>
-
-      <div className="space-y-1 rounded-xl bg-white p-3 text-xs border border-zinc-100">
-        {preview.items.map((item) => (
-          <div key={item.id} className="flex justify-between text-zinc-700">
-            <span>
-              {item.quantity}× {item.dishName}
-            </span>
-            <span className="font-medium">₹{item.lineTotal}</span>
-          </div>
-        ))}
-        <div className="my-1.5 border-t border-zinc-100" />
-        <div className="flex justify-between text-zinc-500">
-          <span>Subtotal</span>
-          <span>₹{preview.subtotal}</span>
-        </div>
-        <div className="flex justify-between text-zinc-500">
-          <span>Delivery Fee</span>
-          <span>{preview.deliveryFee === 0 ? "FREE" : `₹${preview.deliveryFee}`}</span>
-        </div>
-        <div className="flex justify-between text-zinc-500">
-          <span>Tax (5%)</span>
-          <span>₹{preview.tax}</span>
-        </div>
-        <div className="flex justify-between pt-1 text-sm font-semibold text-zinc-900">
-          <span>Total</span>
-          <span>₹{preview.totalAmount.toLocaleString("en-IN")}</span>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 font-mono-num text-[11px] font-medium text-[#FAF7F2]">
+            <Clock className="h-3 w-3 text-[#FDE047]" /> ~{preview.etaMinutes} min
+          </span>
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 text-xs text-zinc-600">
-        <MapPin className="h-3.5 w-3.5 shrink-0" />
-        <span>Deliver to: {preview.deliveryAddress}</span>
-      </div>
-
-      {preview.warnings.length > 0 && (
-        <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-          {preview.warnings.map((w, i) => (
-            <div key={i} className="flex items-start gap-1.5">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-              <span>{w}</span>
+      {/* Receipt body */}
+      <div className="space-y-3 p-4">
+        <div className="space-y-1.5">
+          {preview.items.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-baseline justify-between gap-3 text-xs"
+            >
+              <span className="text-[#2A221C]">
+                <span className="font-mono-num font-semibold text-[#E8501A]">
+                  {item.quantity}×
+                </span>{" "}
+                {item.dishName}
+              </span>
+              <span className="font-mono-num font-semibold text-[#1C1612]">
+                ₹{item.lineTotal}
+              </span>
             </div>
           ))}
         </div>
-      )}
 
-      {preview.requiresHighValueReconfirm && (
-        <label className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-900 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={secondConfirmChecked}
-            onChange={(e) => setSecondConfirmChecked(e.target.checked)}
-            className="mt-0.5 accent-orange-600"
-          />
-          <span>
-            This order is above ₹{preview.highValueThresholdInr.toLocaleString("en-IN")}. I explicitly confirm placing an order for{" "}
-            <strong>₹{preview.totalAmount.toLocaleString("en-IN")}</strong>.
+        {/* Perforated ticket divider */}
+        <div className="border-t border-dashed border-[#D9CFC0]" />
+
+        <div className="space-y-1 text-xs">
+          <div className="flex justify-between text-[#6E6257]">
+            <span>Item subtotal</span>
+            <span className="font-mono-num">₹{preview.subtotal}</span>
+          </div>
+          <div className="flex justify-between text-[#6E6257]">
+            <span>Delivery fee</span>
+            <span className="font-mono-num">
+              {preview.deliveryFee === 0 ? (
+                <span className="font-semibold text-[#176B45]">FREE</span>
+              ) : (
+                `₹${preview.deliveryFee}`
+              )}
+            </span>
+          </div>
+          <div className="flex justify-between text-[#6E6257]">
+            <span>GST (5%)</span>
+            <span className="font-mono-num">₹{preview.tax}</span>
+          </div>
+          <div className="flex items-baseline justify-between pt-2 text-sm font-extrabold text-[#1C1612]">
+            <span>To pay</span>
+            <span className="font-mono-num text-base">
+              ₹{preview.totalAmount.toLocaleString("en-IN")}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF7F2] px-3 py-2 text-[11px] text-[#5C5147] border border-[#EDE6DB]">
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#E8501A]" />
+            <span className="truncate">{preview.deliveryAddress}</span>
           </span>
-        </label>
-      )}
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono-num text-[10px] text-[#8A7D70]">
+            <Lock className="h-3 w-3" /> {preview.confirmationId.slice(0, 8)}
+          </span>
+        </div>
 
-      <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={onDismiss} disabled={placing}>
-          Cancel
-        </Button>
-        <Button
-          size="sm"
-          disabled={!canSubmit || placing}
-          onClick={() => onConfirm(preview.confirmationId, secondConfirmChecked)}
-        >
-          {placing ? "Placing order…" : `Confirm & Pay ₹${preview.totalAmount.toLocaleString("en-IN")}`}
-        </Button>
+        {preview.warnings.length > 0 && (
+          <div className="space-y-1.5 rounded-xl border border-[#F5DCB0] bg-[#FEF6E7] p-3 text-xs text-[#9A5207]">
+            {preview.warnings.map((w, i) => (
+              <div key={i} className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{w}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {preview.requiresHighValueReconfirm && (
+          <label className="flex items-start gap-2.5 rounded-xl border border-[#F8CACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={secondConfirmChecked}
+              onChange={(e) => setSecondConfirmChecked(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#E8501A]"
+            />
+            <span>
+              <strong>High-value safeguard:</strong> This order exceeds ₹
+              {preview.highValueThresholdInr.toLocaleString("en-IN")}. I explicitly
+              confirm paying{" "}
+              <strong className="font-mono-num">
+                ₹{preview.totalAmount.toLocaleString("en-IN")}
+              </strong>
+              .
+            </span>
+          </label>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <Button variant="outline" size="sm" onClick={onDismiss} disabled={placing}>
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            disabled={!canSubmit || placing}
+            onClick={() => onConfirm(preview.confirmationId, secondConfirmChecked)}
+          >
+            {placing
+              ? "Placing order…"
+              : `Confirm & Pay ₹${preview.totalAmount.toLocaleString("en-IN")}`}
+          </Button>
+        </div>
       </div>
-    </Card>
+    </div>
   );
 }

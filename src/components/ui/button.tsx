@@ -8,14 +8,15 @@ export interface ButtonProps
 
 const variantClasses: Record<NonNullable<ButtonProps["variant"]>, string> = {
   primary:
-    "bg-orange-600 text-white hover:bg-orange-700 disabled:bg-orange-300 shadow-xs",
+    "bg-[#E8501A] text-white hover:bg-[#C93F10] active:scale-[0.99] disabled:bg-[#E8501A]/40 shadow-[0_1px_2px_rgba(232,80,26,0.28),0_6px_16px_-6px_rgba(232,80,26,0.45)]",
   secondary:
-    "bg-zinc-900 text-white hover:bg-zinc-800 disabled:bg-zinc-400 shadow-xs",
+    "bg-[#1C1612] text-[#FAF7F2] hover:bg-[#2E251F] active:scale-[0.99] disabled:bg-[#1C1612]/35 shadow-sm",
   outline:
-    "border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50 disabled:text-zinc-400",
+    "border border-[#DFD5C7] bg-white text-[#1C1612] hover:bg-[#FAF7F2] hover:border-[#CBBDA9] disabled:text-[#A39689] shadow-[0_1px_2px_rgba(28,22,18,0.04)]",
   danger:
-    "bg-red-600 text-white hover:bg-red-700 disabled:bg-red-300 shadow-xs",
-  ghost: "text-zinc-700 hover:bg-zinc-100 disabled:text-zinc-300",
+    "bg-[#B91C1C] text-white hover:bg-[#991B1B] active:scale-[0.99] disabled:bg-red-300 shadow-sm",
+  ghost:
+    "text-[#5C5147] hover:bg-[#EFE8DD] hover:text-[#1C1612] disabled:text-[#B5A89B]",
 };
 
 const sizeClasses: Record<NonNullable<ButtonProps["size"]>, string> = {
@@ -26,13 +27,19 @@ const sizeClasses: Record<NonNullable<ButtonProps["size"]>, string> = {
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
-    { className = "", variant = "primary", size = "md", type = "button", ...props },
+    {
+      className = "",
+      variant = "primary",
+      size = "md",
+      type = "button",
+      ...props
+    },
     ref
   ) => (
     <button
       ref={ref}
       type={type}
-      className={`inline-flex items-center justify-center gap-1.5 font-medium transition-colors cursor-pointer disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-orange-500/40 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 font-semibold tracking-[-0.01em] transition-all duration-150 cursor-pointer disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#E8501A]/35 focus:ring-offset-1 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...props}
     />
   )

@@ -43,11 +43,11 @@ export function OrderCard({
   };
 
   return (
-    <Card className="p-4 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFE8DD] bg-[#FAF7F2]/60 px-5 py-3.5">
         <div>
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold text-zinc-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-bold tracking-[-0.01em] text-[#1C1612]">
               {active.restaurantName}
             </h3>
             <Badge
@@ -62,53 +62,63 @@ export function OrderCard({
               {active.status.replaceAll("_", " ")}
             </Badge>
             {connected && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600">
-                <Radio className="h-3 w-3 animate-pulse" /> Live
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#176B45]">
+                <Radio className="h-3 w-3 animate-pulse" /> Live SSE
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-zinc-500 font-mono">
-            ID: {active.id.slice(0, 8)}… · {new Date(active.placedAt).toLocaleString()}
+          <p className="mt-0.5 font-mono-num text-[11px] text-[#8A7D70]">
+            #{active.id.slice(0, 8)} · {new Date(active.placedAt).toLocaleString()}
           </p>
         </div>
 
         <div className="text-right">
-          <div className="text-sm font-semibold text-zinc-900">
+          <div className="font-mono-num text-base font-extrabold text-[#1C1612]">
             ₹{active.totalAmount.toLocaleString("en-IN")}
           </div>
-          <div className="inline-flex items-center gap-1 text-xs text-zinc-500">
+          <div className="inline-flex items-center gap-1 font-mono-num text-[11px] text-[#6E6257]">
             <Clock className="h-3 w-3" /> ~{active.etaMinutes} min ETA
           </div>
         </div>
       </div>
 
-      <OrderStatusStepper status={active.status} />
+      <div className="space-y-4 p-5">
+        <OrderStatusStepper status={active.status} />
 
-      <div className="space-y-1 rounded-xl bg-zinc-50 p-3 text-xs">
-        {active.items.map((item, i) => (
-          <div key={`${item.dishId}-${i}`} className="flex justify-between">
-            <span>
-              {item.quantity}× {item.dishName}
-            </span>
-            <span className="font-medium">₹{item.lineTotal}</span>
-          </div>
-        ))}
-      </div>
+        <div className="space-y-1.5 rounded-xl border border-[#EDE6DB] bg-[#FAF7F2] p-3 text-xs">
+          {active.items.map((item, i) => (
+            <div
+              key={`${item.dishId}-${i}`}
+              className="flex justify-between gap-2 text-[#2A221C]"
+            >
+              <span>
+                <span className="font-mono-num font-semibold text-[#E8501A]">
+                  {item.quantity}×
+                </span>{" "}
+                {item.dishName}
+              </span>
+              <span className="font-mono-num font-semibold text-[#1C1612]">
+                ₹{item.lineTotal}
+              </span>
+            </div>
+          ))}
+        </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-zinc-500">
-        <span className="inline-flex items-center gap-1">
-          <MapPin className="h-3.5 w-3.5" /> {active.deliveryAddress}
-        </span>
-        {active.canCancel && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={cancelling}
-            onClick={handleCancel}
-          >
-            {cancelling ? "Cancelling…" : "Cancel Order"}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E6257]">
+          <span className="inline-flex items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5 text-[#E8501A]" /> {active.deliveryAddress}
+          </span>
+          {active.canCancel && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={cancelling}
+              onClick={handleCancel}
+            >
+              {cancelling ? "Cancelling…" : "Cancel order"}
+            </Button>
+          )}
+        </div>
       </div>
     </Card>
   );
