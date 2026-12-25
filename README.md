@@ -195,7 +195,7 @@ twiggy-genie/
 ### Mandatory
 - [x] **M1** Auth & profile (`veg`, `jain`, `eggetarian`, `nonveg`, allergens, address, default budget, strict per-user isolation)
 - [x] **M2** Commerce API (filters, ETA = prep + travel, order lifecycle simulator, closed-restaurant blocking)
-- [x] **M3** Remote MCP server at `/mcp` (typed schemas, Bearer auth, 8 tools, confirmation-ID enforcement — unit/integration verified; live client check pending deployment)
+- [x] **M3** Remote MCP server at `/mcp` (typed schemas, Bearer auth, 8 tools, confirmation-ID enforcement — verified live on Vercel `13/13` checks)
 - [x] **M4** Genie agent (multi-turn edits, 1 clarifying question when ambiguous, real-dataset grounding + inline `+ ADD` dish cards, Markdown tables, chat history reload, receipt preview & confirm gate)
 - [x] **M5** Guardrails in code (allergens, diet, `> ₹2,000` re-confirm, closed kitchens, all `8/8` real dataset prompt injections sanitized)
 - [x] **M6** Reproducible eval script run live (`25 / 40` intents against Supabase + Groq) — honest results & failure analysis below
@@ -244,7 +244,7 @@ Executed end-to-end via `npm run eval` (`evals/run-evals.ts`) against live **Sup
 Key design choices documented in [ARCHITECTURE.md](./ARCHITECTURE.md):
 1. **Why the confirmation ID lives in code (and the database)** rather than in the system prompt.
 2. **How Genie decides to ask a clarifying question vs. act immediately.**
-3. **Eval failure log** — to be recorded honestly after running M6.
+3. **Eval failure log** — documented above under **Key Eval Failures & What We Changed** (real M6 runs, `"meetha"` grounding fix, and multi-model fallback fix).
 
 ---
 
